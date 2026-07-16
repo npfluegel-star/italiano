@@ -1,0 +1,250 @@
+"""Deterministic error diagnosis for wrong sentence answers -- no LLM.
+
+When a typed answer is wrong, the grader records ONE flat verdict and nothing
+about WHY. This module diagnoses the error CLASS by lookup against content.db
+morphology: was it the wrong auxiliary, a gender/number agreement slip, a tense
+or person error, an object-pronoun (clitic) mistake, or a genuinely different
+word? That class is the raw material for targeted remediation later.
+
+Classes: auxiliary, agreement, tense, person, lexeme, clitic, other
+(plus word_count at the sentence level when the word counts disagree).
+
+THE KEY GOTCHA (found by testing the prototype against the real deck):
+finite tense/person cells (which live in verb_form) MUST be checked BEFORE the
+participle-agreement vowel-ending heuristic. `parli`/`parlo` share a stem and
+differ only in the final vowel, so the agreement rule would grab them -- but
+they are two finite indicative cells, i.e. a PERSON error, not participle
+agreement. Participles (`andato`/`andata`) are NOT in verb_form (they live in
+verb.participle), so they correctly fall through to the agreement rule. That
+ordering is load-bearing; the mutation tests in test_diagnosis.py prove it.
+
+Read-only on content.db. Never touches progress.db.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+import db
+from grading import normalize
+
+# ---------------------------------------------------------------------------
+# Loaded once at import from content.db (as the validated prototype does).
+# ---------------------------------------------------------------------------
+
+
+def _load_forms(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
+    """form -> list of (lemma, mood, tense, person, num) for every finite cell."""
+    idx: dict[str, list[tuple]] = {}
+    for r in conn.execute(
+        "SELECT lemma, mood, tense, person, num, form FROM verb_form"
+    ):
+        idx.setdefault(r["form"].lower(), []).append(
+            (r["lemma"], r["mood"], r["tense"], r["person"], r["num"])
+        )
+    return idx
+
+
+def _load_aux(conn: sqlite3.Connection, lemma: str) -> set[str]:
+    """Present-indicative forms of an auxiliary -- the forms used to build
+    compound tenses. Derived from the deck, not hardcoded, so a swap in the
+    mutation test is meaningful."""
+    return {
+        r["form"].lower()
+        for r in conn.execute(
+            "SELECT form FROM verb_form "
+            "WHERE lemma = ? AND mood = 'indicative' AND tense = 'present'",
+            (lemma,),
+        )
+    }
+
+
+_conn = db.connect_content()
+FORMS: dict[str, list[tuple]] = _load_forms(_conn)
+ESSERE: set[str] = _load_aux(_conn, "essere")
+AVERE: set[str] = _load_aux(_conn, "avere")
+
+# Participle / adjective agreement endings. The four gender-number vowels.
+PART_ENDINGS = ("o", "a", "i", "e")
+
+# Enclitic object/reflexive pronouns, longest first so stripping is greedy.
+# Combined forms (glielo, melo, ...) precede the simple ones.
+_CLITIC_COMBOS = [
+    "glielo", "gliela", "glieli", "gliele", "gliene",
+    "melo", "mela", "meli", "mele", "mene",
+    "telo", "tela", "teli", "tele", "tene",
+    "celo", "cela", "celi", "cele", "cene",
+    "velo", "vela", "veli", "vele", "vene",
+    "selo", "sela", "seli", "sele", "sene",
+]
+_CLITIC_SIMPLE = ["gli", "mi", "ti", "ci", "vi", "si", "lo", "la", "li", "le", "ne"]
+_CLITICS = sorted(_CLITIC_COMBOS + _CLITIC_SIMPLE, key=len, reverse=True)
+_CLITIC_SET = set(_CLITIC_COMBOS + _CLITIC_SIMPLE)
+
+
+def _split_enclitic(tok: str) -> tuple[str, str] | None:
+    """Split an infinitive+enclitic form: farlo -> ('far', 'lo').
+
+    Conservative on purpose: we only recognise the attachment when the stem
+    ends in 'r' (i.e. it is an infinitive with its final -e dropped: fare+lo ->
+    farlo, vedere+lo -> vederlo, dire+lo -> dirlo). This is the strongly
+    signalled case. It deliberately does NOT try to split gerund/imperative
+    attachments (fallo, dammi -- which double a consonant) or a word that merely
+    happens to end in a clitic string (mela = apple, stem 'me' does not end in
+    'r', so it is left alone). Returns None when no confident split exists.
+    """
+    for c in _CLITICS:
+        if tok.endswith(c) and len(tok) > len(c):
+            stem = tok[: -len(c)]
+            if len(stem) >= 2 and stem.endswith("r"):
+                return stem, c
+    return None
+
+
+def diagnose_token(got: str, want: str, content_conn: sqlite3.Connection):
+    """Classify a single wrong token. Returns (cls, detail) or None if got==want.
+
+    Order matters -- see the module docstring's KEY GOTCHA.
+    """
+    g, w = got.lower(), want.lower()
+    if g == w:
+        return None
+
+    # 1. AUXILIARY: both are auxiliary forms, but from different families.
+    if (g in ESSERE | AVERE) and (w in ESSERE | AVERE):
+        gf = "essere" if g in ESSERE else "avere"
+        wf = "essere" if w in ESSERE else "avere"
+        if gf != wf:
+            return ("auxiliary", f"used {gf} ({g}), needs {wf} ({w})")
+
+    # 2. TENSE / PERSON -- BEFORE agreement. Both are finite cells (in verb_form)
+    #    of the same lemma. parli/parlo share a stem and differ by a final vowel,
+    #    so the agreement heuristic below would grab them; but they are two finite
+    #    cells, a person error, not participle agreement. Participles are NOT in
+    #    verb_form, so real agreement pairs fall through to rule 4.
+    gcells = FORMS.get(g, [])
+    wcells = FORMS.get(w, [])
+    wl = {c[0] for c in wcells}
+    same_lemma = [c for c in gcells if c[0] in wl]
+    if same_lemma and wcells:
+        gc = same_lemma[0]
+        wc = next(c for c in wcells if c[0] == gc[0])
+        if gc[2] != wc[2]:
+            return ("tense", f"{g} is {gc[2]}, needs {wc[2]} ({w})")
+        if gc[3] != wc[3] or gc[4] != wc[4]:
+            return (
+                "person",
+                f"{g} is person {gc[3]}/{gc[4]}, needs {wc[3]}/{wc[4]} ({w})",
+            )
+
+    # 3. CLITIC (token level): infinitive+enclitic forms with the SAME infinitive
+    #    stem but a DIFFERENT enclitic pronoun -- farlo/farne, dirlo/dirmi. We
+    #    require the stems to match and the difference to be more than a final
+    #    vowel (g[:-1] != w[:-1]); a pure final-vowel difference like farlo/farla
+    #    is left to the agreement rule, since that is object-gender, not a
+    #    pronoun swap. Conservative: fires only on a genuine pronoun change.
+    gs, ws = _split_enclitic(g), _split_enclitic(w)
+    if gs and ws and gs[0] == ws[0] and gs[1] != ws[1] and g[:-1] != w[:-1]:
+        return ("clitic", f"same verb '{gs[0]}e', clitic {gs[1]} vs {ws[1]}")
+
+    # 4. AGREEMENT: participle/adjective o/a/i/e ending (andato/andata). Anything
+    #    reaching here that fits the ending pattern is agreement, not a finite
+    #    verb error -- the finite cells were already handled in rule 2.
+    if (
+        len(g) == len(w)
+        and g[:-1] == w[:-1]
+        and g[-1] in PART_ENDINGS
+        and w[-1] in PART_ENDINGS
+    ):
+        return ("agreement", f"{g} -> {w} (gender/number ending)")
+
+    # 5. LEXEME: got is a real Italian word, just a different one (casa/cosa).
+    if g in FORMS or content_conn.execute(
+        "SELECT 1 FROM lexicon WHERE word = ?", (g,)
+    ).fetchone():
+        return ("lexeme", f"'{g}' is a real word, not '{w}'")
+
+    # 6. OTHER: not in any table -- a non-word, or a relationship this
+    #    deterministic module genuinely cannot name. Honest fallback.
+    return ("other", f"{g} != {w} (unclassifiable by lookup)")
+
+
+# ---------------------------------------------------------------------------
+# Sentence level
+# ---------------------------------------------------------------------------
+
+
+def _expand_clitics(tokens: list[str]) -> list[str]:
+    """Detach recognised enclitics so a reorder can be compared as a multiset:
+    ['devo', 'farlo'] -> ['devo', 'fare', 'lo']."""
+    out: list[str] = []
+    for t in tokens:
+        s = _split_enclitic(t)
+        if s:
+            out.extend([s[0] + "e", s[1]])
+        else:
+            out.append(t)
+    return out
+
+
+def _clitic_positions(seq: list[str]) -> set[int]:
+    return {i for i, x in enumerate(seq) if x in _CLITIC_SET}
+
+
+def diagnose_sentence(answer: str, target: str, content_conn: sqlite3.Connection):
+    """Diagnose every differing token between answer and target.
+
+    Returns a list of {token_pos, got, want, cls, detail}. Does NOT short-circuit
+    -- a 3-error sentence yields 3 diagnoses. Special single-entry returns:
+      * word_count  -- the answer and target have different word counts
+      * clitic      -- a pure clitic reorder / attachment (positional alignment
+                       would be meaningless, so it is reported as one finding)
+    """
+    at = normalize(answer).split()
+    tt = normalize(target).split()
+
+    if at == tt:
+        return []
+
+    # Clitic reorder / attachment: the same tokens (once enclitics are detached)
+    # in a different order, where a clitic pronoun actually moved or attached.
+    ge, we = _expand_clitics(at), _expand_clitics(tt)
+    if sorted(ge) == sorted(we):
+        clitic_present = any(x in _CLITIC_SET for x in ge)
+        attachment = len(ge) != len(at) or len(we) != len(tt)
+        moved = _clitic_positions(ge) != _clitic_positions(we)
+        if clitic_present and (attachment or moved):
+            return [
+                {
+                    "token_pos": None,
+                    "got": " ".join(at),
+                    "want": " ".join(tt),
+                    "cls": "clitic",
+                    "detail": f"clitic reorder/attachment: "
+                    f"'{' '.join(at)}' vs '{' '.join(tt)}'",
+                }
+            ]
+
+    if len(at) != len(tt):
+        return [
+            {
+                "token_pos": None,
+                "got": " ".join(at),
+                "want": " ".join(tt),
+                "cls": "word_count",
+                "detail": f"{len(at)} words, expected {len(tt)}",
+            }
+        ]
+
+    out = []
+    for i, (g, w) in enumerate(zip(at, tt)):
+        if g == w:
+            continue
+        d = diagnose_token(g, w, content_conn)
+        if d is None:
+            continue
+        cls, detail = d
+        out.append(
+            {"token_pos": i, "got": g, "want": w, "cls": cls, "detail": detail}
+        )
+    return out
