@@ -200,6 +200,25 @@ class TestNearMissRating:
         # reaching for the bank is still Again even on a single-token miss.
         assert rating_for(Verdict.WRONG, used_wordbank=True, error_count=1) == Rating.Again
 
+    def test_near_miss_due_clamps_the_mature_exile(self):
+        # The audit's worst find: Hard on a mature card schedules a WRONG answer
+        # 50-160 days out. near_miss_due caps it so a failure always relearns soon.
+        import datetime as dt
+        from scheduler import near_miss_due, NEAR_MISS_MAX_DAYS
+        now = dt.datetime(2026, 8, 1, tzinfo=dt.UTC)
+        far = (now + dt.timedelta(days=163)).isoformat()
+        cap = (now + dt.timedelta(days=NEAR_MISS_MAX_DAYS)).isoformat()
+        assert near_miss_due(far, now, is_near_miss=True) == cap, "exile must be clamped"
+
+    def test_near_miss_clamp_leaves_non_near_misses_and_soon_dates_alone(self):
+        import datetime as dt
+        from scheduler import near_miss_due
+        now = dt.datetime(2026, 8, 1, tzinfo=dt.UTC)
+        far = (now + dt.timedelta(days=163)).isoformat()
+        soon = (now + dt.timedelta(days=1)).isoformat()
+        assert near_miss_due(far, now, is_near_miss=False) == far, "a full reset/pass is untouched"
+        assert near_miss_due(soon, now, is_near_miss=True) == soon, "already-soon isn't pushed out"
+
 
 class TestPrimitives:
     def test_levenshtein(self):

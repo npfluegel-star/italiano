@@ -1000,8 +1000,14 @@ def api_answer(a: Answer, bg: BackgroundTasks):
 
     fcard = row_to_card(card_row)
     before = json.dumps(fcard.to_dict())
-    fcard, _ = FSRS.review_card(fcard, rating, review_datetime=dt.datetime.now(dt.UTC))
+    now = dt.datetime.now(dt.UTC)
+    fcard, _ = FSRS.review_card(fcard, rating, review_datetime=now)
     vals = card_to_row(fcard)
+    # A single-token sentence miss is graded Hard (keep the stability) but must
+    # not be scheduled months out -- clamp it back to a few days. See near_miss_due.
+    near_miss = (card_row["card_type"] == "produce_sentence" and not res.passed
+                 and res.error_count == 1)
+    vals["due"] = scheduler_mod.near_miss_due(vals["due"], now, near_miss)
 
     p.execute(
         "UPDATE card SET state=?, step=?, stability=?, difficulty=?, due=?, last_review=? WHERE id=?",

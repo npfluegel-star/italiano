@@ -155,6 +155,27 @@ _VERDICT_RATING = {
 }
 
 
+NEAR_MISS_MAX_DAYS = 2
+
+
+def near_miss_due(due_iso: str, now: dt.datetime, is_near_miss: bool) -> str:
+    """Clamp a near-miss so a WRONG answer can't be scheduled far in the future.
+
+    A near-miss is graded Rating.Hard, which KEEPS the card's built-up stability
+    -- the point, so one slip on a sentence he knew doesn't nuke months of
+    retention down to zero. But Hard also ADVANCES the interval, and on a mature
+    card that pushes the review 50-160+ days out (measured). That would exile the
+    essere/avere and gender errors the sentence card exists to catch -- the exact
+    opposite of "gentle". So we keep the stability but cap the due date: a wrong
+    answer always comes back within NEAR_MISS_MAX_DAYS to be re-verified.
+    """
+    if not is_near_miss:
+        return due_iso
+    cap = now + dt.timedelta(days=NEAR_MISS_MAX_DAYS)
+    due = dt.datetime.fromisoformat(due_iso)
+    return cap.isoformat() if due > cap else due_iso
+
+
 def rating_for(verdict: Verdict, used_wordbank: bool = False, fast: bool = False,
                error_count: int | None = None) -> Rating:
     if used_wordbank:

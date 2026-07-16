@@ -202,6 +202,39 @@ def test_remediation_steers_conjugation_toward_the_weak_class(env):
         "recurring aux errors must steer conjugation toward the passato prossimo"
 
 
+def test_mature_near_miss_is_not_exiled_months_out(env):
+    """The audit's worst finding, end to end: a single-token miss on a MATURE
+    sentence card (high stability) must come back within days, keeping its
+    stability -- not be scheduled ~50-160 days out by Rating.Hard's advance.
+    """
+    import datetime as dt
+    from starlette.testclient import TestClient
+    from scheduler import NEAR_MISS_MAX_DAYS
+    main = env
+    p = main.progress()
+    now = dt.datetime.now(dt.UTC)
+    # a genuinely MATURE card: stability 46, long interval, due today
+    p.execute("INSERT INTO card (item_key, card_type, state, step, stability, "
+              "difficulty, due, last_review) VALUES "
+              "('sent:209','produce_sentence',2,0,46.0,5.0,?,?)",
+              (now.isoformat(), (now - dt.timedelta(days=46)).isoformat()))
+    p.commit()
+    cid = p.execute("SELECT id FROM card WHERE item_key='sent:209'").fetchone()["id"]
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer",
+                        json={"card_id": cid, "answer": "Ho andato fino a casa."})  # 1 aux error
+        assert r.status_code == 200 and r.json()["passed"] is False
+    row = main.progress().execute(
+        "SELECT due, stability, rating FROM card c JOIN review r ON r.card_id=c.id "
+        "WHERE c.id=? ORDER BY r.id DESC LIMIT 1", (cid,)).fetchone()
+    due = dt.datetime.fromisoformat(row["due"])
+    days_out = (due - now).total_seconds() / 86400
+    assert days_out <= NEAR_MISS_MAX_DAYS + 0.1, \
+        f"mature near-miss exiled {days_out:.0f} days out -- the bug is back"
+    assert row["rating"] == 2, "still Hard (keeps stability), just not exiled"
+    assert row["stability"] > 7, "stability preserved -- a known sentence isn't nuked"
+
+
 def test_two_token_errors_still_reset(env):
     """Two errors (ho/sono + andata/andato) is not a near-miss -> Again (1)."""
     from starlette.testclient import TestClient
