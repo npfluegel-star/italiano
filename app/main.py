@@ -1073,6 +1073,19 @@ def api_answer(a: Answer):
     if (not res.passed and normalize(a.answer)
             and card_row["card_type"] in ("produce_sentence", "conjugate")):
         teach = _teach_and_store(c, p, cur.lastrowid, a.answer, target)
+    # Word cards: a wrong but REAL word (the cosa/casa confusion the grader flags
+    # WRONG_WORD, never a typo) -- clear it by showing what HE wrote means, beside
+    # the target. That's the whole lesson of a wrong-word miss, and words are the
+    # one card type the diagnosis engine doesn't cover.
+    elif (card_row["card_type"] == "produce_word"
+          and res.verdict == Verdict.WRONG_WORD and normalize(a.answer)):
+        typed = normalize(a.answer)
+        tw = c.execute("SELECT gloss FROM word WHERE lemma=?", (typed,)).fetchone()
+        mine = f" ({tw['gloss']})" if tw and tw["gloss"] else ""
+        want = f" ({glosses[0]})" if glosses else ""
+        teach = [{"class": "word", "label": "Word", "rule": None,
+                  "text": f"You wrote “{typed}”{mine} — the word here is "
+                          f"“{target}”{want}."}]
     # Only WORDS count against the word budget.
     #
     # This counted every new card, so the 50/day ceiling was 50 CARDS: ~12 went

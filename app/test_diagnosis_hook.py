@@ -332,3 +332,54 @@ def test_correct_answer_teaches_nothing(env):
                         json={"card_id": cid, "answer": it["it"]}).json()
     assert r["passed"] and (r.get("teach") or []) == [], \
         "a correct answer must teach nothing"
+
+
+def test_wrong_word_teaches_the_confusion(env):
+    """A wrong but REAL word (cosa for casa) must explain what HE wrote means,
+    beside the target -- the whole lesson of a wrong-word miss, which the
+    diagnosis engine doesn't cover for word cards."""
+    import datetime as dt
+    from starlette.testclient import TestClient
+    main = env
+    p = main.progress()
+    row = main.content().execute(
+        "SELECT item_key FROM word WHERE lemma='casa' LIMIT 1").fetchone()
+    if not row:
+        import pytest; pytest.skip("casa not in deck")
+    now = dt.datetime.now(dt.UTC)
+    p.execute("INSERT INTO card (item_key, card_type, state, step, stability, "
+              "difficulty, due, last_review) VALUES (?, 'produce_word', 2, 0, 10.0, "
+              "5.0, ?, ?)", (row["item_key"], (now - dt.timedelta(days=1)).isoformat(),
+                             (now - dt.timedelta(days=10)).isoformat()))
+    p.commit()
+    cid = p.execute("SELECT id FROM card WHERE item_key=?", (row["item_key"],)).fetchone()["id"]
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer", json={"card_id": cid, "answer": "cosa"}).json()
+    assert r["passed"] is False
+    teach = r.get("teach") or []
+    assert teach and teach[0]["class"] == "word", f"no word-confusion teaching: {teach}"
+    txt = teach[0]["text"].lower()
+    assert "cosa" in txt and "casa" in txt, f"the confusion isn't cleared: {teach}"
+
+
+def test_a_far_wrong_word_teaches_nothing_extra(env):
+    """A non-word / far miss (verdict 'wrong', not 'wrong_word') has no confusion
+    to clear -- the correct answer is already shown. No bogus teach line."""
+    import datetime as dt
+    from starlette.testclient import TestClient
+    main = env
+    p = main.progress()
+    row = main.content().execute(
+        "SELECT item_key FROM word WHERE lemma='casa' LIMIT 1").fetchone()
+    if not row:
+        import pytest; pytest.skip("casa not in deck")
+    now = dt.datetime.now(dt.UTC)
+    p.execute("INSERT INTO card (item_key, card_type, state, step, stability, "
+              "difficulty, due, last_review) VALUES (?, 'produce_word', 2, 0, 10.0, "
+              "5.0, ?, ?)", (row["item_key"], (now - dt.timedelta(days=1)).isoformat(),
+                             (now - dt.timedelta(days=10)).isoformat()))
+    p.commit()
+    cid = p.execute("SELECT id FROM card WHERE item_key=?", (row["item_key"],)).fetchone()["id"]
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer", json={"card_id": cid, "answer": "zzzzzz"}).json()
+    assert r["passed"] is False and (r.get("teach") or []) == []
