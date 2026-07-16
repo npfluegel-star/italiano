@@ -448,6 +448,22 @@ body{
 }
 .built span{font-family:var(--grot);font-size:48px;font-weight:300;letter-spacing:-.038em}
 .built.ok{border-bottom-color:var(--signal-fill)}
+/* Teaching panel on a wrong answer: WHY it missed, so it's a lesson, not just a
+   re-drill. Each row is a labelled error (Auxiliary / Agreement / Tense / ...)
+   with a plain-language explanation. Reads as part of the instrument -- a
+   recessed note, the error class in the amber signal, the lesson in ink. */
+.teach{
+  margin-top:14px;border-top:1px solid var(--rule);padding-top:12px;
+  display:flex;flex-direction:column;gap:9px;max-width:60ch;
+}
+.teach-row{display:flex;gap:11px;align-items:baseline}
+.teach-tag{
+  flex:none;min-width:74px;font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;
+  font-weight:600;color:var(--signal);padding-top:1px;
+}
+.teach-txt{font-size:12.5px;line-height:1.5;color:var(--ink);font-family:var(--grot)}
+.teach-txt b{font-weight:600}
+
 /* A letter he typed that isn't in the tiles, or a full word built in the wrong
    order. Without a clear signal, a dead keystroke reads as a broken keyboard and
    a silent wipe reads as "it spat my letters back". Make WRONG unmistakable:
@@ -669,6 +685,11 @@ body{
       <div class="answer" id="answer" title="Click to hear it"></div>
 
       <div class="diff" id="diff"></div>
+
+      <!-- WHY it was wrong, in plain language -- so a miss teaches instead of
+           just re-drilling. Populated from the diagnosis (auxiliary / agreement
+           / tense / person / word / pronoun); empty and hidden when correct. -->
+      <div class="teach" id="teach" hidden></div>
 
       <div class="well scale" id="scalewrap">
         <div class="scale-head">
@@ -1238,6 +1259,19 @@ async function check() {
   bits.push(`<div><span class="leg">Means</span> <b>${r.glosses.slice(0,3).join(', ')}</b></div>`);
   if (r.gender) bits.push(`<div><span class="leg">Gender</span> <b>${r.gender}</b></div>`);
   $('diff').innerHTML = bits.join('');
+
+  // Teach the miss: one labelled line per diagnosed error. Only on a wrong
+  // answer; a pass shows nothing here.
+  const esc = s => String(s).replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+  if (!r.passed && r.teach && r.teach.length) {
+    $('teach').innerHTML = r.teach.map(t =>
+      `<div class="teach-row"><span class="teach-tag">${esc(t.label)}</span>`
+      + `<span class="teach-txt">${esc(t.text)}</span></div>`).join('');
+    $('teach').hidden = false;
+  } else {
+    $('teach').hidden = true;
+    $('teach').innerHTML = '';
+  }
 
   const d = r.next_due_days;
   const mins = d * 24 * 60;

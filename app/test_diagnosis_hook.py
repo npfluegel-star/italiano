@@ -1,7 +1,7 @@
 """The diagnosis hook, wired end-to-end against the REAL deck.
 
 Phase 1 integration: a wrong SENTENCE answer, off the hot path, gets its error
-class recorded per token. This tests the seam -- main._diagnose_review reading
+class recorded per token. This tests the seam -- main._teach_and_store reading
 the real morphology and writing the diagnosis table -- not the classifier
 itself (that's test_diagnosis.py's job). The two together are the claim: the app
 now records WHY, not just that.
@@ -50,7 +50,7 @@ def test_wrong_aux_is_recorded(env):
     main = env
     rid = _seed_review(main)
     # "ho andato" for "sono andato": a real auxiliary error.
-    main._diagnose_review(rid, "ho andato a casa", "sono andato a casa")
+    main._teach_and_store(main.content(), main.progress(), rid, "ho andato a casa", "sono andato a casa")
     rows = main.progress().execute(
         "SELECT class, detail, token_pos FROM diagnosis WHERE review_id=?", (rid,)
     ).fetchall()
@@ -61,7 +61,7 @@ def test_wrong_aux_is_recorded(env):
 def test_correct_answer_records_nothing(env):
     main = env
     rid = _seed_review(main)
-    main._diagnose_review(rid, "sono andato a casa", "sono andato a casa")
+    main._teach_and_store(main.content(), main.progress(), rid, "sono andato a casa", "sono andato a casa")
     n = main.progress().execute(
         "SELECT COUNT(*) c FROM diagnosis WHERE review_id=?", (rid,)).fetchone()["c"]
     assert n == 0, "a correct answer must produce no diagnosis rows"
@@ -71,7 +71,7 @@ def test_multiple_errors_each_recorded(env):
     main = env
     rid = _seed_review(main)
     # two independent errors in one sentence: aux (ho->sono) and a lexeme swap.
-    main._diagnose_review(rid, "ho andato a scuola", "sono andato a casa")
+    main._teach_and_store(main.content(), main.progress(), rid, "ho andato a scuola", "sono andato a casa")
     rows = main.progress().execute(
         "SELECT class FROM diagnosis WHERE review_id=?", (rid,)).fetchall()
     assert len(rows) >= 2, f"a 2-error sentence should yield >=2 rows, got {len(rows)}"
@@ -82,7 +82,7 @@ def test_diagnosis_never_raises_on_junk(env):
     # after the response; an exception there would be an unhandled crash).
     main = env
     rid = _seed_review(main)
-    main._diagnose_review(rid, "!!! ??? ...", "sono andato a casa")  # no exception
+    main._teach_and_store(main.content(), main.progress(), rid, "!!! ??? ...", "sono andato a casa")  # no exception
     # nothing asserted about rows; the point is it returned cleanly.
 
 
@@ -218,7 +218,7 @@ def test_diagnosis_failure_is_not_silent(env):
         raise RuntimeError("simulated diagnosis break")
     diagnose.diagnose_sentence = boom
     try:
-        main._diagnose_review(rid, "ho andato", "sono andato")  # must not raise
+        main._teach_and_store(main.content(), main.progress(), rid, "ho andato", "sono andato")  # must not raise
         assert sentinel.exists(), "a diagnosis failure must drop a sentinel"
         alerts = main.api_alerts()["alerts"]
         assert any(a["kind"] == "diagnosis" for a in alerts), \
@@ -226,7 +226,7 @@ def test_diagnosis_failure_is_not_silent(env):
     finally:
         diagnose.diagnose_sentence = orig
     # ...and a subsequent SUCCESS clears it -- the chain is alive again.
-    main._diagnose_review(rid, "sono andato a casa", "sono andato a casa")
+    main._teach_and_store(main.content(), main.progress(), rid, "sono andato a casa", "sono andato a casa")
     assert not sentinel.exists(), "recovery must clear the alert"
 
 
@@ -293,3 +293,38 @@ def test_two_token_errors_still_reset(env):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v", "--tb=short"]))
+
+
+def test_wrong_answer_returns_teaching(env):
+    """The feature Nick asked for: a wrong answer TEACHES. The /api/answer
+    response must carry a 'teach' explanation of the miss, not just mark it
+    wrong. 'Ho andato...' for 'Sono andato...' is an auxiliary error."""
+    from starlette.testclient import TestClient
+    main = env
+    cid = _seed_sentence_card(main)
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer",
+                        json={"card_id": cid, "answer": "Ho andato fino a casa."}).json()
+    assert r["passed"] is False
+    teach = r.get("teach") or []
+    assert teach, "a wrong answer must come back with a teaching explanation"
+    classes = [t["class"] for t in teach]
+    assert "auxiliary" in classes, f"the aux miss wasn't taught: {teach}"
+    aux = next(t for t in teach if t["class"] == "auxiliary")
+    assert aux["label"] == "Auxiliary" and "essere" in aux["text"].lower(), \
+        f"the teaching line isn't instructive: {aux}"
+
+
+def test_correct_answer_teaches_nothing(env):
+    from starlette.testclient import TestClient
+    main = env
+    cid = _seed_sentence_card(main)
+    it = main.content().execute(
+        "SELECT it FROM sentence WHERE en='I walked all the way home.'").fetchone()
+    if not it:
+        import pytest; pytest.skip("sentence 209 text changed")
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer",
+                        json={"card_id": cid, "answer": it["it"]}).json()
+    assert r["passed"] and (r.get("teach") or []) == [], \
+        "a correct answer must teach nothing"

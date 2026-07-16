@@ -309,3 +309,48 @@ def diagnose_sentence(answer: str, target: str, content_conn: sqlite3.Connection
             {"token_pos": i, "got": g, "want": w, "cls": cls, "detail": detail}
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Teaching: turn raw diagnoses into what to SHOW him when he's wrong.
+# ---------------------------------------------------------------------------
+
+_TEACH_LABEL = {
+    "auxiliary": "Auxiliary", "agreement": "Agreement", "tense": "Tense",
+    "person": "Person", "lexeme": "Word", "clitic": "Pronoun",
+    "word_count": "Structure", "other": "Check",
+}
+
+
+def _teach_text(d: dict) -> str:
+    """A clear, grounded lesson for one error -- reworded from the diagnosis so
+    it teaches rather than logs. No invented grammar; only what the lookup knows."""
+    cls, got, want = d.get("cls"), d.get("got"), d.get("want")
+    if cls == "auxiliary":
+        # detail already reads "used avere (ho) where this sentence takes essere (sono)"
+        return (d.get("detail") or "").capitalize() + \
+            " — this verb takes that auxiliary in the passato prossimo."
+    if cls == "agreement":
+        return f"The ending agrees with the subject: it's “{want}” here, not “{got}”."
+    if cls == "tense":
+        return (d.get("detail") or f"it's “{want}”, not “{got}”").capitalize() + "."
+    if cls == "person":
+        return (d.get("detail") or f"it's “{want}”, not “{got}”").capitalize() + "."
+    if cls == "lexeme":
+        return f"“{got}” is a real word, but the one this sentence needs is “{want}”."
+    if cls == "clitic":
+        return f"The object pronoun is placed differently: it should read “{want}”."
+    if cls == "word_count":
+        return "Check the number of words — one is missing or extra."
+    return f"“{got}” isn't the word here — it should be “{want}”."
+
+
+def teach_lines(diagnoses: list[dict]) -> list[dict]:
+    """[{class, label, text}] for the graded screen -- one teaching line per
+    error, so a wrong answer TEACHES instead of just re-drilling."""
+    return [
+        {"class": d.get("cls", "other"),
+         "label": _TEACH_LABEL.get(d.get("cls"), "Check"),
+         "text": _teach_text(d)}
+        for d in diagnoses
+    ]

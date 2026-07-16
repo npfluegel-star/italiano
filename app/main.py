@@ -15,7 +15,7 @@ import re
 import threading
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI
+from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
@@ -961,50 +961,41 @@ def _conj_label(item_key: str) -> str:
     return f"{mood} {tense}"
 
 
-def _diagnose_review(review_id: int, answer: str, target: str) -> None:
-    """Off the hot path: classify WHY a sentence answer was wrong, one row per
-    bad token. Best-effort by design -- diagnosis is the raw material for later
-    remediation, never a gate on the study loop, so any failure is swallowed
-    rather than allowed to surface. Fresh connections: this runs in a background
-    thread after the response has already gone out.
+def _teach_and_store(c, p, review_id: int, answer: str, target: str) -> list:
+    """Diagnose WHY a wrong answer is wrong, STORE it, and RETURN teaching lines
+    to show him now. Deterministic morphology lookup -- fast and local, so it
+    runs synchronously on the answer path without breaking the instant/offline
+    property (the async concern was the LLM residual, not this).
 
-    Import-time diagnose.py builds a morphology index off content.db; we call it
-    with a short-lived content connection and write to a short-lived progress
-    connection so we never touch the request's shared handles from this thread.
+    Best-effort: diagnosis must never gate the study loop, so a failure lights
+    the DIAGNOSIS_FAILING sentinel (surfaced in /api/alerts -- the signature
+    silent-failure mode stays lit) and returns [], leaving grading untouched.
+    Runs under the api_answer write lock, on the shared connections.
     """
     import diagnose
     sentinel = db.DATA_DIR / "DIAGNOSIS_FAILING"
     try:
-        c = db.connect_content()
         rows = diagnose.diagnose_sentence(answer, target, c)
-        p = db.connect_progress()
         if rows:
             p.executemany(
                 "INSERT INTO diagnosis (review_id, class, detail, token_pos) "
                 "VALUES (?,?,?,?)",
                 [(review_id, d["cls"], d.get("detail"), d.get("token_pos")) for d in rows],
             )
-            p.commit()
-        # Success clears a stale failure flag -- the chain is alive again.
         sentinel.unlink(missing_ok=True)
+        return diagnose.teach_lines(rows)
     except Exception as e:
-        # Never crash the bg thread -- but never fail SILENTLY either. If
-        # diagnosis breaks (schema drift, a diagnose.py regression, a swapped
-        # content.db), the whole diagnosis->remediation chain quietly stops and
-        # nothing tells him. Drop a sentinel surfaced in /api/alerts, exactly
-        # like backups. This is the project's signature failure mode; don't ship
-        # it unlit.
         try:
             sentinel.write_text(
                 dt.datetime.now(dt.UTC).isoformat() + "\n" + repr(e)[:200])
         except OSError:
             pass
-        return
+        return []
 
 
 @app.post("/api/answer")
 @_serialized
-def api_answer(a: Answer, bg: BackgroundTasks):
+def api_answer(a: Answer):
     p, c = progress(), content()
     card_row = p.execute("SELECT * FROM card WHERE id=?", (a.card_id,)).fetchone()
     if not card_row:
@@ -1074,14 +1065,14 @@ def api_answer(a: Answer, bg: BackgroundTasks):
         (a.card_id, int(rating), res.verdict.value, a.answer, a.duration_ms,
          int(a.used_hint), vals["stability"], before),
     )
-    # Diagnose WHY a wrong SENTENCE answer failed, off the hot path. Only
-    # sentences (word cards are already a clean wrong_word/typo), only failures,
-    # and only when the box wasn't empty. The response is unaffected -- the
-    # grade/rating are already decided; this just records the error class for
-    # later remediation.
-    if (card_row["card_type"] == "produce_sentence" and not res.passed
-            and normalize(a.answer)):
-        bg.add_task(_diagnose_review, cur.lastrowid, a.answer, target)
+    # Teach WHY it was wrong, don't just re-drill it. For a wrong sentence or
+    # conjugation, diagnose the error (auxiliary / gender-agreement / tense /
+    # person / word / pronoun) synchronously -- it's a fast local lookup -- so
+    # the graded screen can explain the miss AND it's stored for remediation.
+    teach = []
+    if (not res.passed and normalize(a.answer)
+            and card_row["card_type"] in ("produce_sentence", "conjugate")):
+        teach = _teach_and_store(c, p, cur.lastrowid, a.answer, target)
     # Only WORDS count against the word budget.
     #
     # This counted every new card, so the 50/day ceiling was 50 CARDS: ~12 went
@@ -1119,6 +1110,8 @@ def api_answer(a: Answer, bg: BackgroundTasks):
         # The UI plots this against MATURE_STABILITY_DAYS so the per-card state
         # and the headline "can produce" count read as one instrument.
         "stability": round(vals["stability"], 2) if vals["stability"] else None,
+        # Why it was wrong, in plain language -- so a miss teaches, not just drills.
+        "teach": teach,
     }
 
 
