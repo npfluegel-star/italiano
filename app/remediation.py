@@ -5,12 +5,13 @@ The conservative, data-honest form of targeted remediation. The diagnosis layer
 and biases the EXISTING conjugation interleave toward the weak skill, rather
 than inventing new drill types against data that doesn't exist yet.
 
-Only the passato prossimo is acted on today, and deliberately: auxiliary
+Only the passato prossimo is AUTO-ACTED on today, and deliberately: auxiliary
 (essere vs avere) and participle-agreement errors are exactly the passato
 prossimo, which is both the hardest and the highest-value Milan tense. The other
-classes (tense, person, lexeme, clitic) are counted and surfaced in the weekly
-review, but not auto-acted -- their right remediation needs his real error
-distribution to design, which is the plan's whole reason for gating this.
+classes (tense, person, lexeme, clitic) are surfaced back to him as a weak-spots
+readout (weak_spots(), shown via /api/stats) so the signal is visible even
+before it's auto-acted -- their right auto-remediation needs his real error
+distribution to design, which is the plan's whole reason for gating it.
 
 Inert with no data: no diagnoses -> no boosts -> `_new_conjugation`'s ladder
 weighting is untouched. It only starts steering once a weakness genuinely recurs.
@@ -40,6 +41,23 @@ def error_class_counts(conn, days: int = WINDOW_DAYS) -> dict:
         (f"-{days} days",),
     ).fetchall()
     return {r["cls"]: r["n"] for r in rows}
+
+
+def weak_spots(conn, days: int = WINDOW_DAYS, limit: int = 4) -> list[dict]:
+    """His recent error classes, most-frequent first, for a visible readout.
+
+    Every diagnosed class shows up here -- including the ones not yet auto-acted
+    (tense, person, lexeme, clitic) -- so the diagnosis signal is fed back to him
+    instead of written to a table nothing reads. Empty until he makes mistakes.
+    """
+    counts = error_class_counts(conn, days)
+    label = {"auxiliary": "essere vs avere", "agreement": "participle agreement",
+             "tense": "wrong tense", "person": "wrong person",
+             "lexeme": "wrong word", "clitic": "pronoun placement",
+             "word_count": "sentence structure", "other": "other"}
+    ranked = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)
+    return [{"class": c, "label": label.get(c, c), "count": n}
+            for c, n in ranked[:limit] if n > 0]
 
 
 def tense_boosts(conn, days: int = WINDOW_DAYS, min_count: int = MIN_COUNT,

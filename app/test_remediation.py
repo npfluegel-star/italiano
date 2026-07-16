@@ -95,3 +95,21 @@ class TestErrorClassCounts:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v", "--tb=short"]))
+
+
+class TestWeakSpotsAreVisible:
+    """The audit found 5 of 7 diagnosis classes were written to a table nothing
+    read -- 'recorded for the weekly review' was vapor. weak_spots() surfaces
+    ALL classes (including the not-yet-auto-acted ones) so the signal is fed back.
+    """
+
+    def test_empty_without_data(self, p):
+        assert remediation.weak_spots(p) == []
+
+    def test_ranks_all_classes_including_non_acted(self, p):
+        _diagnose(p, "person", 5)      # NOT auto-acted, but must still surface
+        _diagnose(p, "auxiliary", 2)
+        ws = remediation.weak_spots(p)
+        assert ws[0]["class"] == "person" and ws[0]["count"] == 5
+        assert ws[0]["label"], "each weak spot has a human-readable label"
+        assert {w["class"] for w in ws} == {"person", "auxiliary"}

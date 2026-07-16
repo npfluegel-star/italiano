@@ -472,6 +472,13 @@ def tense_retention(conn, mood: str, tense: str) -> tuple[float | None, int]:
     pace. The gate must measure RETENTION (cells that held across a night), not
     first-exposure correctness, so we count only reviews whose stability GOING IN
     was already mature. LAG gives that per-card, same as measured_retention.
+
+    HONEST CONSEQUENCE (measured via sim.py): a cell's first MATURE review lands
+    ~day 14 -- the passato prossimo nudge day itself -- so at a realistic pace
+    the DATE NUDGES drive unlocking and the mastery path is a rare bonus that
+    only fires for a fast (sub-3s -> Easy) learner. The ladder is now effectively
+    a sensible fixed calendar, NOT "mastery unlocks early for everyone". Good
+    pacing; just not what the name implies.
     """
     row = conn.execute(
         """

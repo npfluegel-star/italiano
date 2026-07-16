@@ -1215,6 +1215,9 @@ def api_stats():
         "allowance": allowed,
         "retention": round(ret, 3) if ret is not None else None,
         "mature_days": MATURE_STABILITY_DAYS,
+        # His recent error classes, surfaced so the diagnosis signal is visible
+        # (not written to a table nothing reads). Empty until he makes mistakes.
+        "weak_spots": remediation.weak_spots(p),
     }
 
 
