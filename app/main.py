@@ -22,6 +22,7 @@ from pydantic import BaseModel
 import db
 import milan_set
 import onramp
+import remediation
 import scheduler as scheduler_mod
 from grading import Verdict, grade, grade_sentence, normalize
 from scheduler import (
@@ -228,6 +229,13 @@ def _new_conjugation(p, c):
     # chose. Measured: presente 168 -> 252, and every tense keeps advancing.
     weight = {(m, t): 1.0 / (i + 1)
               for i, (m, t, _d, _l) in enumerate(scheduler_mod.TENSE_LADDER)}
+    # Remediation: bias toward tenses his DIAGNOSED errors say he's weak on, so
+    # study minutes follow the measured weakness. Empty when nothing recurs, so
+    # this is a no-op until his real errors accrue. Higher weight -> lower
+    # counts/weight sort key -> served sooner.
+    boosts = remediation.tense_boosts(p)
+    if boosts:
+        weight = {k: v * boosts.get(k, 1.0) for k, v in weight.items()}
     tenses = sorted(
         tenses,
         key=lambda t: counts.get((t[0], t[1]), 0) / weight.get((t[0], t[1]), 1.0))

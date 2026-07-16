@@ -153,6 +153,55 @@ def test_single_token_error_is_scheduled_hard_not_reset(env):
     assert rating == 2, f"single-token near-miss must be Hard (2), got {rating}"
 
 
+def test_remediation_steers_conjugation_toward_the_weak_class(env):
+    """Phase 2 remediation, end to end against the real deck: recurring
+    auxiliary errors must bias _new_conjugation toward the passato prossimo.
+
+    Constructed so the boost is what flips it: 3 presente cells (weight 1.0 ->
+    key 3.0) vs 2 perfect cells (weight 0.5 -> key 4.0) picks PRESENTE without
+    remediation; the aux boost doubles perfect's weight (key 2.0) so PERFECT
+    wins. Same state, boost off vs on, opposite tense -- that's the mechanism.
+    """
+    import datetime as dt
+    main = env
+    p = main.progress()
+    # passato prossimo open (skip the ladder gate for the test)
+    p.execute("INSERT INTO tense_unlock (tense, unlocked_at) "
+              "VALUES ('indicative:perfect', datetime('now'))")
+    # 3 presente + 2 perfect conjugate cells already served
+    for i in range(3):
+        p.execute("INSERT INTO card (item_key, card_type, state) "
+                  "VALUES (?, 'conjugate', 2)", (f"conj:v{i}:indicative:present:1s",))
+    for i in range(2):
+        p.execute("INSERT INTO card (item_key, card_type, state) "
+                  "VALUES (?, 'conjugate', 2)", (f"conj:w{i}:indicative:perfect:1s",))
+    p.commit()
+
+    def served_tense():
+        card, _r, _lbl = main._new_conjugation(p, main.content())
+        if not card:
+            return None
+        return main._conj_row(main.content(), card["item_key"])["tense"]
+
+    # No diagnoses yet -> presente (the ladder's default here).
+    assert served_tense() == "present", "without remediation the ladder picks presente"
+    # undo the card the probe just created so the state is identical
+    p.execute("DELETE FROM card WHERE card_type='conjugate' AND state=0")
+    p.commit()
+
+    # Now recur auxiliary errors -> remediation should flip it to perfect.
+    for i in range(4):
+        cur = p.execute("INSERT INTO card (item_key, card_type, state) "
+                        "VALUES (?, 'produce_sentence', 2)", (f"sent:{100+i}",))
+        rv = p.execute("INSERT INTO review (card_id, rating, verdict) "
+                       "VALUES (?, 1, 'wrong')", (cur.lastrowid,))
+        p.execute("INSERT INTO diagnosis (review_id, class, detail) "
+                  "VALUES (?, 'auxiliary', 'x')", (rv.lastrowid,))
+    p.commit()
+    assert served_tense() == "perfect", \
+        "recurring aux errors must steer conjugation toward the passato prossimo"
+
+
 def test_two_token_errors_still_reset(env):
     """Two errors (ho/sono + andata/andato) is not a near-miss -> Again (1)."""
     from starlette.testclient import TestClient
