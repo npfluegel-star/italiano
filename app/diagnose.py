@@ -321,6 +321,41 @@ _TEACH_LABEL = {
     "word_count": "Structure", "other": "Check",
 }
 
+# The transferable RULE per error class -- one clear sentence, so a miss teaches
+# the pattern, not just this instance. Static and curated (correct Italian
+# grammar), never generated. None where there's no general rule (a wrong word is
+# vocabulary, not a rule). tense rules are keyed by the tense the answer NEEDED.
+_TEACH_RULE = {
+    "auxiliary": "In the passato prossimo, verbs of motion or change of state "
+                 "(andare, venire, nascere, diventare, restare…) take essere; "
+                 "most other verbs take avere.",
+    "agreement": "After essere, the past participle agrees with the subject in "
+                 "gender and number: -o (m.), -a (f.), -i (m. pl.), -e (f. pl.).",
+    "person":    "The verb ending marks who acts — match it to the subject "
+                 "(io, tu, lui/lei, noi, voi, loro).",
+    "clitic":    "Object pronouns (lo, la, mi, ti, ne…) go BEFORE a conjugated "
+                 "verb — “lo vedo” — but attach to an infinitive — “vederlo”.",
+}
+_TENSE_RULE = {
+    "present":   "The presente is for what happens now or generally.",
+    "perfect":   "The passato prossimo (avere/essere + participle) is for a "
+                 "completed past action.",
+    "imperfect": "The imperfetto is for ongoing, habitual or background past — "
+                 "“what was happening”.",
+    "future":    "The futuro is for what will happen.",
+}
+
+
+def _teach_rule(d: dict) -> str | None:
+    cls = d.get("cls")
+    if cls == "tense":
+        # detail reads "<got> is <tenseA>, needs <tenseB> (<want>)": key on tenseB.
+        for key, rule in _TENSE_RULE.items():
+            if f"needs {key}" in (d.get("detail") or ""):
+                return rule
+        return None
+    return _TEACH_RULE.get(cls)
+
 
 def _teach_text(d: dict) -> str:
     """A clear, grounded lesson for one error -- reworded from the diagnosis so
@@ -346,11 +381,14 @@ def _teach_text(d: dict) -> str:
 
 
 def teach_lines(diagnoses: list[dict]) -> list[dict]:
-    """[{class, label, text}] for the graded screen -- one teaching line per
-    error, so a wrong answer TEACHES instead of just re-drilling."""
+    """[{class, label, text, rule}] for the graded screen -- one teaching line
+    per error: the specific correction (text) AND the transferable rule (rule),
+    so a wrong answer teaches the pattern, not just this instance. rule is None
+    where there's no general rule to give (e.g. a wrong word is vocabulary)."""
     return [
         {"class": d.get("cls", "other"),
          "label": _TEACH_LABEL.get(d.get("cls"), "Check"),
-         "text": _teach_text(d)}
+         "text": _teach_text(d),
+         "rule": _teach_rule(d)}
         for d in diagnoses
     ]

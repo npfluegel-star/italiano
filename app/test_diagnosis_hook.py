@@ -313,6 +313,10 @@ def test_wrong_answer_returns_teaching(env):
     aux = next(t for t in teach if t["class"] == "auxiliary")
     assert aux["label"] == "Auxiliary" and "essere" in aux["text"].lower(), \
         f"the teaching line isn't instructive: {aux}"
+    # ...and it teaches the transferable RULE, not just this instance's fix.
+    assert aux.get("rule") and "essere" in aux["rule"].lower() \
+        and "motion" in aux["rule"].lower(), \
+        f"the aux teaching must carry the essere/avere rule: {aux.get('rule')}"
 
 
 def test_correct_answer_teaches_nothing(env):
