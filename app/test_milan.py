@@ -257,7 +257,7 @@ def test_readiness_defaults_to_latest_session(tmp_path, monkeypatch):
 def test_readiness_empty_is_safe(tmp_path, monkeypatch):
     p = _progress(tmp_path, monkeypatch)
     rd = milan_set.readiness(p)
-    assert rd == {"clean_pct": None, "median_latency_ms": None, "n": 0}
+    assert rd == {"clean_pct": None, "median_latency_ms": None, "n": 0, "enough": False}
 
 
 def test_migration_creates_table_idempotently(tmp_path, monkeypatch):

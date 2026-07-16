@@ -82,3 +82,32 @@ def test_summary_returns_readiness(client):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v", "--tb=short"]))
+
+
+def test_reanswer_does_not_double_count(client):
+    session = client.post("/api/milan/start").json()["session"]
+    en = client.get("/api/milan/next", params={"session": session}).json()["en"]
+    client.post("/api/milan/answer", json={"session": session, "en": en, "answer": "x"})
+    client.post("/api/milan/answer", json={"session": session, "en": en, "answer": "y"})
+    rd = client.get("/api/milan/summary", params={"session": session}).json()["readiness"]
+    assert rd["n"] == 1, f"one sentence answered twice must count once, got n={rd['n']}"
+
+
+def test_latency_is_over_clean_answers_only(client):
+    import milan_set
+    p = client._main.progress()
+    milan_set.record_result(p, "k_wrong", "wrong", 200, "S")
+    milan_set.record_result(p, "k_clean", "correct", 9000, "S")
+    rd = milan_set.readiness(p, "S")
+    assert rd["median_latency_ms"] == 9000, \
+        f"speed must be over clean answers only, got {rd['median_latency_ms']}"
+    assert rd["clean_pct"] == 50.0
+
+
+def test_small_sample_is_flagged_provisional(client):
+    import milan_set
+    p = client._main.progress()
+    for i in range(3):
+        milan_set.record_result(p, f"k{i}", "correct", 1000, "T")
+    rd = milan_set.readiness(p, "T")
+    assert rd["n"] == 3 and rd["enough"] is False, "a 3-answer sample must be provisional"

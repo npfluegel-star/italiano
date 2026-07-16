@@ -97,6 +97,13 @@ def record_result(progress_conn, sentence_key, verdict, duration_ms, session) ->
     """
     v = verdict.value if isinstance(verdict, Verdict) else str(verdict)
     clean = 1 if v in CLEAN_VERDICTS else 0
+    # One row per (session, sentence): a double-submit (the UI double-Enter race)
+    # or a deliberate re-answer must REPLACE, not accumulate -- otherwise one
+    # sentence answered twice inflates n and skews clean_pct. Last answer wins.
+    progress_conn.execute(
+        "DELETE FROM milan_result WHERE session=? AND sentence_key=?",
+        (session, sentence_key),
+    )
     progress_conn.execute(
         "INSERT INTO milan_result "
         "(sentence_key, session, verdict, clean, duration_ms) VALUES (?,?,?,?,?)",
@@ -105,22 +112,32 @@ def record_result(progress_conn, sentence_key, verdict, duration_ms, session) ->
     progress_conn.commit()
 
 
+# A weekly readiness % over a handful of answers is noise -- 8/10 reads as "80%
+# ready" off 10% of the set. Below this the number is provisional; the UI says so.
+MIN_MEANINGFUL_N = 20
+
+
 def readiness(progress_conn, session=None) -> dict:
     """Readiness for the latest (or a given) cold-test session.
 
-    Returns {clean_pct, median_latency_ms, n}:
+    Returns {clean_pct, median_latency_ms, n, enough}:
         clean_pct         -- percent of answers that were CLEAN (correct /
                              correct_accent). ONLY clean passes count; a
                              correct_typo does not. This is the honest number.
-        median_latency_ms -- median duration over answers that were timed.
-        n                 -- answers in the session.
+        median_latency_ms -- median duration over the CLEAN answers only. A wrong
+                             answer's latency is noise: the metric is how fast he
+                             can PRODUCE, and a fast miss isn't production. Mixing
+                             them flattered his speed.
+        n                 -- answers in the session (one per sentence; re-answers
+                             replace, see record_result).
+        enough            -- n >= MIN_MEANINGFUL_N; below that the % is provisional.
     """
     if session is None:
         row = progress_conn.execute(
             "SELECT session FROM milan_result ORDER BY ts DESC, id DESC LIMIT 1"
         ).fetchone()
         if row is None:
-            return {"clean_pct": None, "median_latency_ms": None, "n": 0}
+            return {"clean_pct": None, "median_latency_ms": None, "n": 0, "enough": False}
         session = row[0]
 
     rows = progress_conn.execute(
@@ -128,12 +145,15 @@ def readiness(progress_conn, session=None) -> dict:
     ).fetchall()
     n = len(rows)
     if n == 0:
-        return {"clean_pct": None, "median_latency_ms": None, "n": 0}
+        return {"clean_pct": None, "median_latency_ms": None, "n": 0, "enough": False}
 
     clean_count = sum(1 for r in rows if r["clean"])
     clean_pct = 100.0 * clean_count / n
 
-    durations = sorted(r["duration_ms"] for r in rows if r["duration_ms"] is not None)
+    # Speed over CLEAN answers only -- what he can actually produce.
+    durations = sorted(
+        r["duration_ms"] for r in rows if r["clean"] and r["duration_ms"] is not None)
     median_latency_ms = statistics.median(durations) if durations else None
 
-    return {"clean_pct": clean_pct, "median_latency_ms": median_latency_ms, "n": n}
+    return {"clean_pct": clean_pct, "median_latency_ms": median_latency_ms,
+            "n": n, "enough": n >= MIN_MEANINGFUL_N}

@@ -185,8 +185,13 @@ function showSummary(rd){
   $('test').hidden = true; $('summary').hidden = false;
   if (!rd || !rd.n){ $('s-clean').textContent = '—'; $('s-n').textContent = '0'; return; }
   $('s-clean').innerHTML = Math.round(rd.clean_pct) + '<small> %</small>';
-  $('s-clean-foot').textContent = 'of ' + rd.n + ' answered';
-  $('s-speed').innerHTML = (rd.median_latency_ms/1000).toFixed(1) + '<small> s</small>';
+  // Below a meaningful sample the % is noise (8/10 = "80%") -- say so, don't
+  // let a headline readiness number ride on ten answers.
+  $('s-clean-foot').textContent = rd.enough
+    ? 'of ' + rd.n + ' answered'
+    : 'provisional — of only ' + rd.n + ' (answer ~20+)';
+  $('s-speed').innerHTML = rd.median_latency_ms != null
+    ? (rd.median_latency_ms/1000).toFixed(1) + '<small> s</small>' : '—';
   $('s-n').textContent = rd.n;
   $('again').focus();
 }
