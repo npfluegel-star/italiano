@@ -434,20 +434,6 @@ body{
 .opts button:hover{border-color:var(--signal)}
 .opts button.right{border-color:var(--signal);background:var(--signal-fill);color:#16180E}
 .opts button.wrong{opacity:.4;text-decoration:line-through}
-.tiles{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;max-width:560px}
-.tiles button{
-  font-family:var(--grot);font-size:26px;font-weight:300;min-width:46px;height:54px;
-  background:var(--raise);color:var(--ink);border:1px solid var(--rule);border-radius:2px;
-  cursor:pointer;box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
-}
-.tiles button:active{transform:translateY(1px)}
-.tiles button[disabled]{opacity:.22;pointer-events:none}
-.built{
-  margin-top:16px;min-height:70px;display:flex;align-items:center;
-  border-bottom:2px solid var(--rule);max-width:560px;
-}
-.built span{font-family:var(--grot);font-size:48px;font-weight:300;letter-spacing:-.038em}
-.built.ok{border-bottom-color:var(--signal-fill)}
 /* Teaching panel on a wrong answer: WHY it missed, so it's a lesson, not just a
    re-drill. Each row is a labelled error (Auxiliary / Agreement / Tense / ...)
    with a plain-language explanation. Reads as part of the instrument -- a
@@ -467,14 +453,11 @@ body{
    lesson under the fix. */
 .teach-rule{display:block;margin-top:3px;font-size:11px;color:var(--ink-2);font-style:italic}
 
-/* A letter he typed that isn't in the tiles, or a full word built in the wrong
-   order. Without a clear signal, a dead keystroke reads as a broken keyboard and
-   a silent wipe reads as "it spat my letters back". Make WRONG unmistakable:
-   red border, red letters, a shake -- on both the built line AND the tiles, so
-   it's visible even when nothing is built yet (the box is empty at word start). */
-.built.nope{animation:nudge .2s ease; border-bottom-color:#B5462F}
-.built.nope span{color:#B5462F}
-.tiles.nope{animation:nudge .2s ease}
+/* A wrong spelling on the typed assemble rehearsal. Without a signal a mistype
+   reads as a broken keyboard; make WRONG unmistakable: flash the input red and
+   shake it, and print the reason (with the correct spelling) below. */
+.slot.nope{animation:nudge .2s ease; border-color:#B5462F}
+.slot.nope input{color:#B5462F}
 @keyframes nudge{
   0%,100%{transform:translateX(0)}
   20%{transform:translateX(-5px)}
@@ -486,14 +469,9 @@ body{
   opacity:0;transition:opacity .09s;
 }
 #l-wrong.show{opacity:1}
-:root[data-theme="dark"] .built.nope,:root[data-theme="dark"] .built.nope span,
-:root[data-theme="dark"] #l-wrong{color:#E0704F}
+:root[data-theme="dark"] .slot.nope input,:root[data-theme="dark"] #l-wrong{color:#E0704F}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #l-wrong,
-  :root:not([data-theme="light"]) .built.nope span{color:#E0704F}}
-/* The tiles are now a letter budget, not a control surface -- he types. Keep
-   them clickable (a tile is still the fastest way to fix one wrong letter) but
-   stop advertising themselves as the primary input. */
-#l-tiles button{cursor:pointer}
+  :root:not([data-theme="light"]) .slot.nope input{color:#E0704F}}
 .optnum{
   font-size:8.5px;letter-spacing:.14em;color:var(--ink-3);
   margin-right:8px;font-variant-numeric:tabular-nums;
@@ -658,20 +636,18 @@ body{
              couldn't type. RECOGNIZE numbers its options; this must say its
              own. -->
         <div class="sub" style="margin-top:8px">
-          type it &middot; <span class="leg">backspace undoes</span>
+          type it in Italian &middot; <span class="leg">&crarr; to check</span>
         </div>
-        <div class="built" id="l-built"><span id="l-built-txt"></span></div>
-        <!-- The wrong-letter / wrong-spelling signal. The assemble step only
-             accepts the right letters, so a mistype used to be a dead keystroke
-             (or a silent full-word wipe on a wrong ORDER) -- which reads as a
-             broken keyboard, not "you spelled it wrong". This line says it. -->
+        <!-- The keyboard IS the input: he types the word, no scrambled-tile
+             scaffold at the bottom. Same slot as the produce step, so the whole
+             app has one way in. -->
+        <div class="slotwrap" style="margin-top:16px">
+          <label class="slot"><input id="l-asm-in" autocomplete="off"
+            autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="italiano"><span class="leg">IT</span></label>
+        </div>
+        <!-- Wrong-spelling signal for the typed rehearsal. -->
         <div id="l-wrong" aria-live="polite"></div>
-        <div class="tiles" id="l-tiles"></div>
-        <div class="controls">
-          <div class="act">
-            <button class="btn" id="l-undo" type="button">Undo<span class="kbd">&#9003;</span></button>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -806,23 +782,38 @@ body{
 <script>
 const $ = id => document.getElementById(id);
 
-// Unmistakable "that's wrong" on the assemble step. The step only accepts the
-// word's own letters, so a mistype was a dead keystroke and a wrong-order full
-// build silently wiped -- both read as broken, not as "you spelled it wrong".
-// Flash BOTH the built line and the tile row (so it shows even when nothing is
-// built yet) and print the reason. Duolingo-clear, in the machine's own voice.
+// Unmistakable "that's wrong" on the typed assemble rehearsal: flash the input
+// red and print the reason (with the correct spelling), instead of a dead
+// keystroke. Duolingo-clear, in the machine's own voice.
 let _asmWrongT = null;
 function asmWrong(msg) {
-  for (const el of [$('l-built'), $('l-tiles')]) {
-    el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope');
-  }
+  const inp = $('l-asm-in');
+  const slot = inp && inp.closest('.slot');
+  if (slot) { slot.classList.remove('nope'); void slot.offsetWidth; slot.classList.add('nope'); }
   const w = $('l-wrong');
   w.textContent = msg; w.classList.add('show');
   clearTimeout(_asmWrongT);
   _asmWrongT = setTimeout(() => {
     w.classList.remove('show');
-    $('l-tiles').classList.remove('nope');
-  }, 1500);
+    if (slot) slot.classList.remove('nope');
+  }, 1600);
+}
+
+// The word the assemble step is rehearsing -- set in showLearn, checked on Enter.
+let asmLemma = '';
+
+function checkAssemble() {
+  const inp = $('l-asm-in');
+  const typed = inp.value.trim();
+  if (!typed) return;
+  // Accent-folded, like the grader (grading.py forgives accents): a missing
+  // grave on the rehearsal isn't the lesson, and he's optimising to talk.
+  if (fold(typed.toLowerCase()) === fold(asmLemma.toLowerCase())) {
+    advance(true);
+  } else {
+    asmWrong('✗ not quite — it’s ' + asmLemma);
+    inp.value = ''; inp.focus();
+  }
 }
 
 let card = null, t0 = 0, usedHint = false, lastId = null, MATURE = 7;
@@ -995,7 +986,7 @@ function hideAll() {
 /* ---- the learn on-ramp: meet -> recognize -> assemble -> (produce) ----
    Not scheduled. A one-time introduction, so the first thing that happens to a
    new word isn't a test he loses fifty times in a row on day one. */
-let ramp = null, built = '';
+let ramp = null;
 
 function rampSteps(n, of_) {
   let h = '';
@@ -1005,7 +996,7 @@ function rampSteps(n, of_) {
 
 function showLearn(r) {
   hideAll();
-  ramp = r; built = '';
+  ramp = r;
   $('learn').hidden = false;
   $('state').textContent = 'Learning';
   $('l-chip').textContent = r.imported ? 'From Duolingo' : 'New word';
@@ -1052,33 +1043,12 @@ function showLearn(r) {
   } else if (r.step === 'assemble') {
     $('l-asm').hidden = false;
     $('l-asm-gloss').textContent = r.gloss;
-    $('l-built-txt').textContent = '';
-    $('l-built').className = 'built';
-    $('l-wrong').classList.remove('show'); $('l-tiles').classList.remove('nope');
-    $('l-tiles').innerHTML = '';
-    (r.tiles || []).forEach(ch => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = ch;
-      b.onclick = () => {
-        built += ch; b.disabled = true;
-        $('l-built-txt').textContent = built;
-        if (built === r.lemma) {
-          $('l-built').className = 'built ok';
-          setTimeout(() => advance(true), 320);
-        } else if (built.length >= r.lemma.length) {
-          // Full word, wrong SPELLING. Don't silently wipe -- show it's wrong,
-          // in red, with the correct spelling, THEN reset so he can rebuild it.
-          $('l-built').className = 'built nope';
-          asmWrong('✗ not the spelling — it’s ' + r.lemma);
-          setTimeout(() => {
-            built = ''; $('l-built-txt').textContent = '';
-            $('l-built').className = 'built';
-            [...$('l-tiles').children].forEach(x => { x.disabled = false; });
-          }, 1100);
-        }
-      };
-      $('l-tiles').appendChild(b);
-    });
+    asmLemma = r.lemma;
+    $('l-wrong').classList.remove('show');
+    const inp = $('l-asm-in');
+    inp.value = '';
+    const slot = inp.closest('.slot'); if (slot) slot.classList.remove('nope');
+    setTimeout(() => inp.focus(), 0);
   }
 }
 
@@ -1297,12 +1267,6 @@ async function check() {
 }
 
 $('l-got').onclick = () => advance(true);
-$('l-undo').onclick = () => {
-  built = built.slice(0, -1);
-  $('l-built-txt').textContent = built;
-  const used = [...$('l-tiles').children].filter(x => x.disabled);
-  if (used.length) used[used.length - 1].disabled = false;
-};
 
 // ---- the paradigm ----------------------------------------------------------
 let para = null;
@@ -1527,44 +1491,11 @@ document.addEventListener('keydown', e => {
   if (!$('learn').hidden) {
     if (e.key === 'Enter' && !$('l-meet').hidden) { e.preventDefault(); advance(true); }
 
-    // TYPE the word. The tiles were mouse-only, which cost ~200 clicks on day
-    // one and made the one step that's supposed to rehearse PRODUCTION into a
-    // pointing exercise. He types the answer everywhere else in this app; the
-    // teaching ramp has no business being the exception. The tiles stay --
-    // they're the scaffold and the letter budget -- but the keyboard drives
-    // them.
+    // TYPE the word. The keyboard IS the input now -- the #l-asm-in field takes
+    // the letters natively (so accents, backspace, selection all just work); we
+    // only intercept Enter to check the whole word. No tile scaffold to drive.
     if (!$('l-asm').hidden) {
-      if (e.key === 'Backspace') { e.preventDefault(); $('l-undo').click(); return; }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // Single character only: ignore Shift, Tab, arrows, F-keys.
-      if ([...e.key].length !== 1) return;
-      const ch = e.key.toLowerCase();
-      e.preventDefault();
-      // Exact tile first, then the ACCENT-FOLDED one: typing `e` takes the `é`
-      // tile when no bare `e` is free.
-      //
-      // Without this the assemble step is unbuildable by keyboard for `perché`
-      // (#19), `più` (#20), `così` (#22) and `già` (#44) -- four words in the
-      // first hour. Worse than unbuildable: it silently DESTROYS the attempt.
-      // Typing `perche` takes a decoy `e`, `built.length` reaches the lemma's,
-      // the exact `built === r.lemma` compare fails, and the whole word wipes
-      // (see the assemble handler) with no explanation.
-      //
-      // Folding here and nowhere else is deliberate. `built === r.lemma` stays
-      // exact, so he still ASSEMBLES the accent correctly -- the fold only
-      // decides which tile a keystroke reaches for, which is the thing a US
-      // keyboard can't express. It matches the app's standing rule: accents are
-      // spelling, and he's optimising to talk (grading.py forgives them too).
-      const free = [...$('l-tiles').children].filter(x => !x.disabled);
-      const tile = free.find(x => x.textContent === ch)
-                || free.find(x => fold(x.textContent) === fold(ch));
-      if (tile) {
-        tile.click();
-      } else {
-        // A letter that isn't in the word. Say so clearly instead of swallowing
-        // it -- silence reads as a broken keyboard, not a wrong letter.
-        asmWrong('✗ “' + ch + '” isn’t a letter in this word');
-      }
+      if (e.key === 'Enter') { e.preventDefault(); checkAssemble(); }
       return;
     }
 

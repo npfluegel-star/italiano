@@ -459,13 +459,15 @@ class TestDrillJavaScript:
         assert "oa|false" in out, "the fold collapses o and a"
         assert "ee|true" in out
 
-    def test_the_word_is_still_assembled_WITH_its_accent(self):
-        # The fold decides which TILE a keystroke reaches, nothing else. The
-        # completion check stays exact, so he still builds `perché`, not
-        # `perche` -- otherwise this "fix" would quietly stop teaching accents.
+    def test_assemble_accepts_the_word_accent_folded(self):
+        # The typed assemble compares accent-FOLDED, like the grader
+        # (grading.py forgives accents). Requiring the exact accent here would
+        # make `perché`/`più`/`già` untypable now that there are no accent tiles
+        # to click -- and it would be the one place in the app that fights him
+        # over a grave he's told everywhere else doesn't matter.
         body = script_body()
-        assert "if (built === r.lemma) {" in body, \
-            "the assemble completion check is no longer exact — accents stopped mattering"
+        assert "fold(typed.toLowerCase()) === fold(asmLemma.toLowerCase())" in body, \
+            "the assemble check isn't accent-folded — perché would be untypable"
 
     def test_the_fold_matches_the_graders_rule(self):
         # One accent rule, not two. grading.py:deaccent is NFD + drop Mn; if the
@@ -475,35 +477,24 @@ class TestDrillJavaScript:
         assert "normalize('NFD')" in body and "\\p{Mn}" in body, \
             "the JS fold no longer mirrors grading.py's deaccent()"
 
-    def test_the_teaching_steps_have_a_keyboard_path(self):
-        """He must be able to TYPE the word. He had to ask for this.
-
-        The tiles were mouse-only -- ~200 clicks on day one -- which made the one
-        step that rehearses PRODUCTION into a pointing exercise, in an app where
-        he types the answer everywhere else. The audit flagged it ("no keyboard
-        path through RECOGNIZE or ASSEMBLE, Duolingo binds 1-4") and I read it
-        and shipped anyway.
-
-        STATIC, and honestly weaker than it looks: it proves the bindings are
-        WIRED, not that they work. The DOM stub in this file returns [] for
-        .children, so it cannot walk the tiles -- and a test that drove typing
-        through it would pass while doing nothing, which is the failure mode
-        this whole file exists to prevent. The behaviour is verified in a real
-        browser instead (typed `essere` letter by letter, tiles consumed in
-        order, gold rule, auto-advance, zero clicks). Making this executable
-        needs a real mini-DOM; it's worth doing and it isn't worth doing at the
-        cost of breaking the 15 tests that already run.
+    def test_the_assemble_step_is_keyboard_typed(self):
+        """The keyboard IS the input. He asked for the tiles gone and typing to
+        be the main way in -- so the assemble step is a native text field, and
+        Enter checks the whole word. No scrambled-tile scaffold to drive.
         """
         body = script_body()
-        # ASSEMBLE: a typed letter must be looked up among the tiles.
-        assert "$('l-tiles').children" in body and "x.textContent === ch" in body, \
-            "the assemble step has no keyboard path -- it's mouse-only again"
         assert "if (!$('l-asm').hidden)" in body, \
-            "the typing branch isn't gated on the assemble step being visible"
-        # RECOGNIZE: 1-4, the way Duolingo does it.
+            "the assemble typing branch is gone"
+        assert "checkAssemble()" in body, \
+            "Enter no longer checks the typed assemble word"
+        assert 'id="l-asm-in"' in TEMPLATE.read_text(), \
+            "the assemble input field is gone"
+        # And the old tile scaffold really is removed, not just hidden.
+        assert 'id="l-tiles"' not in TEMPLATE.read_text(), \
+            "the letter tiles are still in the assemble step"
+        # RECOGNIZE still uses 1-4, the way Duolingo does it.
         assert re.search(r"\[1-4\]\$?/\.test\(e\.key\)", body), \
             "the recognize step has no 1-4 shortcut"
-        # ...and the options must SAY 1-4, or the shortcut is a secret.
         assert "optnum" in body, "the options aren't numbered"
 
     def test_alt_h_reaches_whichever_help_is_on_screen(self):
@@ -665,11 +656,10 @@ class TestTheKeyboardIsDiscoverable:
 
     def test_assemble_tells_him_he_can_type(self):
         html = TEMPLATE.read_text()
-        m = re.search(r'id="l-asm"(.*?)id="l-tiles"', html, re.S)
+        m = re.search(r'id="l-asm"(.*?)id="l-wrong"', html, re.S)
         assert m, "the assemble panel changed shape"
         panel = m.group(1).lower()
-        assert "type it" in panel, \
-            "the assemble step still doesn't say the tiles are typeable"
+        assert "type it" in panel, "the assemble step doesn't tell him to type"
 
     def test_recognize_still_advertises_its_shortcut(self):
         # Don't fix one affordance and drop the other.
