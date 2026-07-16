@@ -448,14 +448,29 @@ body{
 }
 .built span{font-family:var(--grot);font-size:48px;font-weight:300;letter-spacing:-.038em}
 .built.ok{border-bottom-color:var(--signal-fill)}
-/* A letter he typed that isn't in the tiles. Without a signal, a dead keystroke
-   reads as a broken keyboard rather than a wrong letter. */
-.built.nope{animation:nudge .18s ease}
+/* A letter he typed that isn't in the tiles, or a full word built in the wrong
+   order. Without a clear signal, a dead keystroke reads as a broken keyboard and
+   a silent wipe reads as "it spat my letters back". Make WRONG unmistakable:
+   red border, red letters, a shake -- on both the built line AND the tiles, so
+   it's visible even when nothing is built yet (the box is empty at word start). */
+.built.nope{animation:nudge .2s ease; border-bottom-color:#B5462F}
+.built.nope span{color:#B5462F}
+.tiles.nope{animation:nudge .2s ease}
 @keyframes nudge{
   0%,100%{transform:translateX(0)}
-  25%{transform:translateX(-3px)}
-  75%{transform:translateX(3px)}
+  20%{transform:translateX(-5px)}
+  60%{transform:translateX(5px)}
 }
+#l-wrong{
+  min-height:15px;margin-top:9px;font-size:9.5px;letter-spacing:.15em;
+  text-transform:uppercase;font-weight:600;color:#B5462F;
+  opacity:0;transition:opacity .09s;
+}
+#l-wrong.show{opacity:1}
+:root[data-theme="dark"] .built.nope,:root[data-theme="dark"] .built.nope span,
+:root[data-theme="dark"] #l-wrong{color:#E0704F}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #l-wrong,
+  :root:not([data-theme="light"]) .built.nope span{color:#E0704F}}
 /* The tiles are now a letter budget, not a control surface -- he types. Keep
    them clickable (a tile is still the fastest way to fix one wrong letter) but
    stop advertising themselves as the primary input. */
@@ -627,6 +642,11 @@ body{
           type it &middot; <span class="leg">backspace undoes</span>
         </div>
         <div class="built" id="l-built"><span id="l-built-txt"></span></div>
+        <!-- The wrong-letter / wrong-spelling signal. The assemble step only
+             accepts the right letters, so a mistype used to be a dead keystroke
+             (or a silent full-word wipe on a wrong ORDER) -- which reads as a
+             broken keyboard, not "you spelled it wrong". This line says it. -->
+        <div id="l-wrong" aria-live="polite"></div>
         <div class="tiles" id="l-tiles"></div>
         <div class="controls">
           <div class="act">
@@ -761,6 +781,26 @@ body{
 
 <script>
 const $ = id => document.getElementById(id);
+
+// Unmistakable "that's wrong" on the assemble step. The step only accepts the
+// word's own letters, so a mistype was a dead keystroke and a wrong-order full
+// build silently wiped -- both read as broken, not as "you spelled it wrong".
+// Flash BOTH the built line and the tile row (so it shows even when nothing is
+// built yet) and print the reason. Duolingo-clear, in the machine's own voice.
+let _asmWrongT = null;
+function asmWrong(msg) {
+  for (const el of [$('l-built'), $('l-tiles')]) {
+    el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope');
+  }
+  const w = $('l-wrong');
+  w.textContent = msg; w.classList.add('show');
+  clearTimeout(_asmWrongT);
+  _asmWrongT = setTimeout(() => {
+    w.classList.remove('show');
+    $('l-tiles').classList.remove('nope');
+  }, 1500);
+}
+
 let card = null, t0 = 0, usedHint = false, lastId = null, MATURE = 7;
 let inflight = false;   // guards /api/answer against a double-POST; see check()
 let doneTimer = null;   // the done screen waits for the next card; see next()
@@ -990,6 +1030,7 @@ function showLearn(r) {
     $('l-asm-gloss').textContent = r.gloss;
     $('l-built-txt').textContent = '';
     $('l-built').className = 'built';
+    $('l-wrong').classList.remove('show'); $('l-tiles').classList.remove('nope');
     $('l-tiles').innerHTML = '';
     (r.tiles || []).forEach(ch => {
       const b = document.createElement('button');
@@ -1001,10 +1042,15 @@ function showLearn(r) {
           $('l-built').className = 'built ok';
           setTimeout(() => advance(true), 320);
         } else if (built.length >= r.lemma.length) {
+          // Full word, wrong SPELLING. Don't silently wipe -- show it's wrong,
+          // in red, with the correct spelling, THEN reset so he can rebuild it.
+          $('l-built').className = 'built nope';
+          asmWrong('✗ not the spelling — it’s ' + r.lemma);
           setTimeout(() => {
             built = ''; $('l-built-txt').textContent = '';
+            $('l-built').className = 'built';
             [...$('l-tiles').children].forEach(x => { x.disabled = false; });
-          }, 650);
+          }, 1100);
         }
       };
       $('l-tiles').appendChild(b);
@@ -1476,10 +1522,9 @@ document.addEventListener('keydown', e => {
       if (tile) {
         tile.click();
       } else {
-        // A letter that isn't available. Say so instead of swallowing it --
-        // silence reads as a broken keyboard.
-        $('l-built').classList.remove('nope'); void $('l-built').offsetWidth;
-        $('l-built').classList.add('nope');
+        // A letter that isn't in the word. Say so clearly instead of swallowing
+        // it -- silence reads as a broken keyboard, not a wrong letter.
+        asmWrong('✗ “' + ch + '” isn’t a letter in this word');
       }
       return;
     }

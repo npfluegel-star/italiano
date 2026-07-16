@@ -265,6 +265,26 @@ class TestDrillJavaScript:
         assert "THREW" not in out, f"check() throws on a correct answer:\n{out}"
         assert "CHECK_OK" in out, f"check() never completed:\n{out}"
 
+    def test_wrong_letter_feedback_fires(self):
+        """The assemble step used to swallow a wrong letter in silence -- and
+        silently WIPE a full word built in the wrong order -- both of which read
+        as 'it just spits my letters back', not 'wrong'. asmWrong() must apply
+        the visible feedback: `nope` on the built line + tiles, `show` on the
+        message. (The keydown handler can't be fired here -- addEventListener is
+        a no-op stub -- so this pins the mechanism both paths call.)"""
+        track = ("if (k === 'classList') return {add(){}, remove(){}, toggle(){}};",
+                 "if (k === 'classList') return {add(c){(globalThis.__ADDED__=globalThis.__ADDED__||[]).push(c)}, remove(){}, toggle(){}};")
+        out = run_node(
+            responses(),
+            drive="asmWrong('x'); console.log('ADDED=' + JSON.stringify(globalThis.__ADDED__||[]));",
+            harness_patch=track)
+        assert "THREW" not in out, f"asmWrong threw:\n{out}"
+        m = re.search(r"ADDED=(\[.*\])", out)
+        assert m, f"asmWrong produced no class adds:\n{out}"
+        added = json.loads(m.group(1))
+        assert "nope" in added and "show" in added, \
+            f"wrong-answer feedback didn't fire its classes: {added}"
+
     @pytest.mark.parametrize("verdict,passed", [
         ("correct", True), ("correct_accent", True), ("correct_typo", True),
         ("wrong_word", False), ("wrong", False),
