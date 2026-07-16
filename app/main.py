@@ -526,17 +526,29 @@ def _sentence_payload(card, r, c, gender="m"):
 
 
 def _onramp_pending(p, c):
-    """A word mid-introduction, if any. Finish teaching before starting another.
+    """The next step of a word mid-introduction, if any -- INTERLEAVED across the
+    block, not one word to completion.
 
     Not SRS-scheduled: the ramp is a one-time introduction, and putting it in
     the review queue would spend the day's budget re-teaching words he's met.
+
+    Order by step PROGRESSION first (meet < recognize < assemble), so a whole
+    block is met before any word is recognized, and recognized before any is
+    assembled -- the retrieval gap that back-to-back steps on one word don't give.
+    Ordering by step (not updated_at) is immune to clock granularity: datetime('now')
+    is only second-precise, so rapidly answered same-second steps would otherwise
+    tie and hammer one word through its ramp. updated_at then item_key break ties
+    within a step for a stable, deterministic cycle.
     """
     # `conj:` keys live in this table too (the paradigm meet) but resolve against
     # verb_form_cond, not `word` -- without this filter the lookup below misses
     # and the row is deleted as stale, silently un-teaching every paradigm.
     row = p.execute(
         "SELECT item_key, step FROM onramp WHERE step != 'done' "
-        "AND item_key NOT LIKE 'conj:%' ORDER BY updated_at LIMIT 1").fetchone()
+        "AND item_key NOT LIKE 'conj:%' "
+        "ORDER BY CASE step WHEN 'meet' THEN 0 WHEN 'recognize' THEN 1 "
+        "              WHEN 'assemble' THEN 2 ELSE 3 END, updated_at, item_key "
+        "LIMIT 1").fetchone()
     if not row:
         return None
     w = c.execute("SELECT * FROM word WHERE item_key=?", (row["item_key"],)).fetchone()
@@ -686,19 +698,14 @@ def _pick_next():
         p.execute("DELETE FROM card WHERE id=?", (pending["id"],))   # stale content
         p.commit()
 
-    # Reviews are capped for the DAY, not just batched. `LIMIT 50` below is a
-    # page size -- the loop refills it, so before this there was no bound at all
-    # and a 3-day gap returned a 632-rep (~2 hour) session. See
-    # scheduler.REVIEW_BUDGET_PER_DAY for the simulation behind the number: it
-    # sits above the steady-state maximum, so it never binds on a normal day and
-    # only ever clips a spike back to roughly one normal day.
-    #
-    # Skipped reviews are not lost. They stay due and come back tomorrow, a bit
-    # more overdue; FSRS reads that as a longer elapsed_days and adjusts. A
-    # backlog he can actually finish is worth more than a correct queue he
-    # abandons.
-    if scheduler_mod.review_budget_left(p) <= 0:
-        return None, None, "done_reviews"
+    # No daily review cap. It used to hard-stop the day at REVIEW_BUDGET_PER_DAY
+    # (500) so a missed-day spike didn't become a 2-hour session -- but at the
+    # tighter cadence the cap BOUND every day, and worse, its backlog throttle
+    # (see new_allowance) then choked new-word intake, so he learned far fewer
+    # words. Nick's call: remove it -- on the days he has hours he wants to clear
+    # the whole queue, and he can always just stop. Overdue reviews still come
+    # back due; if he genuinely falls behind, his retention drops and
+    # new_allowance throttles intake on THAT signal instead of on pile size.
 
     # The block edge. Checked AFTER the pending-card paths above -- a card
     # already on screen must never be stranded by a boundary landing on it --
@@ -774,7 +781,8 @@ def _pick_next():
             return card, r, "new_sentence"
 
     seen = {r[0] for r in p.execute("SELECT item_key FROM card WHERE card_type='produce_word'")}
-    for w in c.execute("SELECT * FROM word ORDER BY rank"):
+    words = c.execute("SELECT * FROM word ORDER BY rank").fetchall()
+    for idx, w in enumerate(words):
         if w["item_key"] in seen:
             continue
         # A brand-new word gets taught before it gets tested. Words he imported
@@ -783,11 +791,31 @@ def _pick_next():
         ramp = p.execute(
             "SELECT step FROM onramp WHERE item_key=?", (w["item_key"],)).fetchone()
         if ramp is None:
-            step = onramp.next_step(None, _is_imported(p, w["item_key"]))
-            p.execute("INSERT INTO onramp (item_key, step) VALUES (?,?)",
-                      (w["item_key"], step))
+            # Introduce a whole BLOCK at once, not just this word. We only reach
+            # here when _onramp_pending found nothing pending, so the previous
+            # block is finished -- start the next one. _onramp_pending then
+            # interleaves the block's steps. Cap by the remaining daily allowance
+            # (allowed - introduced) so a block never introduces past the throttle;
+            # introduced counts ANSWERED produce cards, which the block spends as
+            # he finishes it.
+            room = min(scheduler_mod.ONRAMP_BLOCK, max(1, allowed - introduced))
+            first = None
+            for w2 in words[idx:]:
+                if room <= 0:
+                    break
+                if w2["item_key"] in seen:
+                    continue
+                if p.execute("SELECT 1 FROM onramp WHERE item_key=?",
+                             (w2["item_key"],)).fetchone():
+                    continue
+                step2 = onramp.next_step(None, _is_imported(p, w2["item_key"]))
+                p.execute("INSERT INTO onramp (item_key, step) VALUES (?,?)",
+                          (w2["item_key"], step2))
+                if first is None:
+                    first = (step2, w2)
+                room -= 1
             p.commit()
-            return None, (step, w), "onramp"
+            return None, first, "onramp"
         if ramp["step"] != "done":
             return None, (ramp["step"], w), "onramp"
 
@@ -1040,8 +1068,11 @@ def api_answer(a: Answer):
     grader = grade_sentence if card_row['card_type'] == 'produce_sentence' else grade
     res = grader(a.answer, target, alternates=alts, lexicon=lexicon())
     fast = bool(a.duration_ms and a.duration_ms < 3000)
+    # Fast->Easy only counts once the card has actually matured -- a just-learned
+    # word is answered fast every time and shouldn't jump to an 11-day interval.
+    mature = (card_row["stability"] or 0) >= MATURE_STABILITY_DAYS
     rating = rating_for(res.verdict, used_wordbank=a.used_hint, fast=fast,
-                        error_count=res.error_count)
+                        error_count=res.error_count, mature=mature)
 
     fcard = row_to_card(card_row)
     before = json.dumps(fcard.to_dict())

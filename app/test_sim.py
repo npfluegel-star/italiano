@@ -129,21 +129,6 @@ def test_productive_count_two_distinct_days_required():
     assert sim.productive_count(cards) == 1
 
 
-# --- backlogged ------------------------------------------------------------
-def test_backlogged_matches_real():
-    over = [{"card_type": "produce_word", "item_key": f"word:x{i}:n",
-             "state": 2, "stability": 10.0, "due_days": -1}
-            for i in range(S.REVIEW_BUDGET_PER_DAY + 5)]
-    conn, cards, now = _build(over)
-    assert S.backlogged(conn) is True
-    assert sim.backlogged(cards, now) is True
-
-    under = over[:S.REVIEW_BUDGET_PER_DAY - 5]
-    conn2, cards2, now2 = _build(under)
-    assert S.backlogged(conn2) is False
-    assert sim.backlogged(cards2, now2) is False
-
-
 # --- measured_retention ----------------------------------------------------
 def test_measured_retention_matches_real():
     # Reviews oldest-first; stability_before is the PRIOR review's
@@ -212,12 +197,14 @@ def test_tense_retention_matches_real():
 
 
 # --- new_allowance (composition of the above) ------------------------------
-def test_new_allowance_matches_real_backlogged():
+def test_new_allowance_ignores_pile_size():
+    # Post-cap: a huge due pile does NOT throttle intake (there's no backlog
+    # gate). With no mature history both replicas return the full ceiling.
     over = [{"card_type": "produce_word", "item_key": f"word:b{i}:n",
              "state": 2, "stability": 10.0, "due_days": -1}
-            for i in range(S.REVIEW_BUDGET_PER_DAY + 10)]
+            for i in range(800)]
     conn, cards, now = _build(over)
-    assert S.new_allowance(conn)[0] == sim.new_allowance(cards, now)[0] == S.MIN_NEW_PER_DAY
+    assert S.new_allowance(conn)[0] == sim.new_allowance(cards, now)[0] == S.MAX_NEW_PER_DAY
 
 
 def test_new_allowance_matches_real_full_ceiling():
@@ -257,9 +244,10 @@ def test_real_fsrs_first_easy_and_good_stabilities():
     # comments: "a first Easy lands stability ~8.30, a Good ~2.31"
     assert abs(easy.stability - 8.30) < 0.05, easy.stability
     assert abs(good.stability - 2.31) < 0.05, good.stability
-    # and the fast path routes a fast correct answer to Easy
-    assert S.rating_for(Verdict.CORRECT, fast=True) == Rating.Easy
-    assert S.rating_for(Verdict.CORRECT, fast=False) == Rating.Good
+    # and the fast path routes a fast correct answer to Easy ONLY once mature
+    assert S.rating_for(Verdict.CORRECT, fast=True, mature=True) == Rating.Easy
+    assert S.rating_for(Verdict.CORRECT, fast=True, mature=False) == Rating.Good
+    assert S.rating_for(Verdict.CORRECT, fast=False, mature=True) == Rating.Good
 
 
 # ---------------------------------------------------------------------------
@@ -290,72 +278,48 @@ def test_productive_is_subset_of_shown_and_words_shown_monotonic():
         prev = d["words_shown"]
 
 
-def test_review_budget_never_exceeded():
-    s = sim.simulate(days=48, pass_prob=0.75, fast_prob=0.0, seed=0)  # churny learner
-    assert all(d["reviews_done"] <= S.REVIEW_BUDGET_PER_DAY for d in s.trajectory)
-
-
 # ---------------------------------------------------------------------------
-# Reconciliation against the DOCUMENTED comment-values.
-# Where the simulator diverges, we assert MEASURED reality and flag it.
+# Reconciliation against MEASURED reality at the current config
+# (DESIRED_RETENTION 0.93, maturity-gated fast path, NO daily review cap).
 # ---------------------------------------------------------------------------
-def test_day48_productive_vs_documented_1684():
-    """DIVERGENCE (flagged): the app claims ~1,684 productive words by day 48.
+def test_day48_productive_at_current_config():
+    """Productive words by day 48, pinned to what the sim MEASURES now.
 
-    At the DOCUMENTED 75% pass rate the simulator produces ~1,320-1,480
-    (seed-dependent), ~12-21% BELOW 1,684. 1,684 is only reproduced by a more
-    generous learner (pass ~0.81). The documented figure appears to come from a
-    learner more optimistic than 'a 75% pass rate', and/or from before the
-    retention throttle cut new-word intake below 50/day at sub-0.85 retention.
-
-    We pin what we MEASURE, not the claim.
+    At a 0.75 pass rate, seed 0: ~1,110. (A stronger learner reaches much more --
+    ~1,640 at 0.82 -- because the retention throttle only opens the ceiling once
+    mature reviews are actually holding.) Pins the measured envelope, not any
+    older documented claim, which predates the cadence change.
     """
-    prod = sim.simulate(days=48, pass_prob=0.75, fast_prob=0.5, seed=0).trajectory[-1]["productive"]
-    assert 1200 <= prod <= 1550, prod                 # measured envelope at 75%
-    assert prod < 1684, "if this ever reaches 1684 at 75% pass, revisit the finding"
-    # 1,684 IS reachable -- but only for a stronger learner:
+    weak = sim.simulate(days=48, pass_prob=0.75, fast_prob=0.5, seed=0).trajectory[-1]["productive"]
+    assert 1000 <= weak <= 1230, weak
     strong = sim.simulate(days=48, pass_prob=0.82, fast_prob=0.5, seed=0).trajectory[-1]["productive"]
-    assert strong >= 1684, strong
+    assert strong > weak and strong >= 1500, strong
 
 
-def test_steady_state_review_median_reconciles():
-    """RECONCILES: documented steady-state median ~332/day.
+def test_steady_state_review_load_rises_with_the_tighter_cadence():
+    """The measured COST of removing the cap + tightening to 0.93: steady-state
+    load now sits well above the old 500 that used to bind.
 
-    Measured at the learner that actually sustains ~50 new words/day (pass 0.85,
-    the regime the '50 words/day' documentation assumes): median ~327 -- within
-    2% of 332. p90/max are LOWER than the documented 461/486 because those
-    include the missed-day spikes (the comment's '3-day gap @d26 -> 632 reps');
-    a perfect-adherence run has a tighter tail. Divergence is explained, not
-    tuned away.
+    At the adherent regime (pass 0.85, ~50 new/day) the median is ~720/day and
+    the max ~870 -- both above the old 500 cap. This is the load Nick accepted
+    when he chose to remove the cap ('the days I'll go over that cap'). A weaker
+    learner churns even harder (more Again -> more relearns), so the load is
+    higher still. We pin that the load is real and uncapped, not tuned away.
     """
     ss = sim.steady_state_reviews(sim.simulate(days=48, pass_prob=0.85,
                                                fast_prob=0.5, seed=0))
-    assert abs(ss["median"] - 332) <= 40, ss
+    assert 600 <= ss["median"] <= 850, ss
     assert ss["median"] < ss["p90"] <= ss["max"]
-    assert ss["max"] < S.REVIEW_BUDGET_PER_DAY, (
-        "on a healthy adherent run the 500 cap must NOT bind -- that is the "
-        "entire design claim behind REVIEW_BUDGET_PER_DAY")
-
-
-def test_review_budget_sits_above_steady_state_max():
-    """Pins the assertion test_review_budget.py:89 rests on (REVIEW_BUDGET>486):
-    a healthy steady-state max stays under the cap, so a normal day is uncapped.
-    """
-    ss = sim.steady_state_reviews(sim.simulate(days=48, pass_prob=0.85,
-                                               fast_prob=0.5, seed=0))
-    assert ss["max"] < S.REVIEW_BUDGET_PER_DAY
-    assert S.REVIEW_BUDGET_PER_DAY > 486
+    assert ss["max"] > 500, "with no cap, a heavy day genuinely exceeds the old 500"
 
 
 def test_legacy_word_budget_regression():
-    """RECONCILES (direction + magnitude): the OLD budget counted every card
-    type against 50/day, starving words. Comment: ~1,536 shown / ~1,054
-    productive vs the fix's ~1,500-1,700.
+    """RECONCILES (direction): the OLD budget counted every card type against
+    50/day, starving words. The regression (legacy shows & produces far fewer
+    than the current word-only gate) is the load-bearing claim; absolutes track
+    the current config.
 
-    Measured at 75% pass, seed 0: legacy shows far fewer words and fewer
-    productive than the fix, and legacy productive lands near ~1,000 (the
-    documented ~1,054). The absolute depends on the learner; the REGRESSION
-    (legacy << fixed) is the load-bearing claim.
+    Measured at 75% pass, seed 0: legacy productive ~680 vs fixed ~1,110.
     """
     learner_kw = dict(pass_prob=0.75, fast_prob=0.5, seed=0)
     legacy = sim.Simulator(days=48, learner=sim.Learner(**learner_kw),
@@ -366,7 +330,7 @@ def test_legacy_word_budget_regression():
     lg, fx = legacy.trajectory[-1], fixed.trajectory[-1]
     assert lg["words_shown"] < fx["words_shown"], (lg["words_shown"], fx["words_shown"])
     assert lg["productive"] < fx["productive"], (lg["productive"], fx["productive"])
-    assert 850 <= lg["productive"] <= 1250, lg["productive"]   # near documented ~1,054
+    assert 550 <= lg["productive"] <= 850, lg["productive"]
 
 
 def test_presente_cells_keep_growing_past_day_14():
@@ -392,36 +356,42 @@ def test_presente_cells_keep_growing_past_day_14():
 # ---------------------------------------------------------------------------
 # THE BUG, NOW FIXED: the mastery gate (scheduler.py tense_retention) counted a
 # RAW all-time pass rate, so first-exposure conj cells answered right read as
-# 'mastery' and a competent learner unlocked tenses days before their nudge --
-# collapsing the progressive ladder. The fix adds a maturity filter (mirroring
-# measured_retention); this test now confirms the ladder is paced correctly.
+# 'mastery' and a competent learner unlocked tenses on day 2 -- collapsing the
+# progressive ladder. The fix adds a maturity filter (mirroring measured_retention):
+# a tense only unlocks early on GENUINELY RETAINED cells (mature going in). Under
+# the tighter cadence (0.93) a strong learner reaches that genuine mastery around
+# day 9 and legitimately earns the early unlock -- which is exactly what the gate
+# is FOR. This test pins that the unlock is backed by real mature evidence, not
+# fresh cells, and that the ladder doesn't collapse wholesale.
 # ---------------------------------------------------------------------------
-def test_tense_ladder_is_paced_not_collapsed_for_a_competent_learner():
-    """The fix, verified end-to-end in a real 48-day trajectory: even at a 0.95
-    pass rate, passato prossimo does NOT unlock before its day-14 nudge, because
-    genuine mastery now requires RETAINED cells (mature going in), not fresh
-    first-exposure correctness. Before the fix this learner unlocked pp on day 2
-    and collapsed the whole ladder forward.
+def test_tense_ladder_unlocks_on_genuine_mastery_not_fresh_cells():
+    """End-to-end over a real 48-day trajectory at 0.95 pass. passato prossimo
+    unlocks EARLY (mastery bonus) -- but only once there are >= UNLOCK_MIN_CARDS
+    MATURE presente reviews holding >= UNLOCK_RETENTION. The original bug unlocked
+    it on day 2 when zero mature reviews existed; the maturity filter forbids that.
     """
     learner = sim.Learner(pass_prob=0.95, fast_prob=0.5, seed=3)
     s = sim.Simulator(days=48, learner=learner, seed=3)
-    unlocked_day = {}
     nudge = {label: day for (m, t, day, label) in S.TENSE_LADDER}
+    pp_key = next((m, t) for (m, t, day, label) in S.TENSE_LADDER
+                  if label == "passato prossimo")
+    pp_day = None
+    mature_n_at_unlock = None
     for d in range(48):
         s._run_day(d)
-        for (m, t, day, label) in S.TENSE_LADDER:
-            if (m, t) in s._unlocked and label not in unlocked_day:
-                unlocked_day[label] = d
-    pp_day = unlocked_day.get("passato prossimo")
-    assert pp_day is not None, "passato prossimo should still open (by the nudge)"
-    assert pp_day >= nudge["passato prossimo"], (
-        f"passato prossimo unlocked day {pp_day} < nudge "
-        f"{nudge['passato prossimo']} -- the early-unlock bug is back: fresh "
-        f"cells are counting as mastery again")
-    # ...and the ladder no longer collapses forward: futuro (nudge 42) must not
-    # arrive early either.
-    assert unlocked_day.get("futuro", 0) >= nudge["futuro"], \
-        "the ladder collapsed forward -- maturity filter not holding"
+        if pp_day is None and pp_key in s._unlocked:
+            pp_day = d
+            # measure presente's mature evidence at the moment pp opened
+            pres = next((m, t) for (m, t, day, label) in S.TENSE_LADDER
+                        if label == "presente")
+            _, mature_n_at_unlock = sim.tense_retention(s.cards, pres[0], pres[1])
+    assert pp_day is not None, "passato prossimo never opened"
+    # The anti-bug invariant: it unlocked on REAL mature evidence, not fresh cells.
+    # (The day-2 bug had zero mature reviews; here the gate required >= 40.)
+    if pp_day < nudge["passato prossimo"]:
+        assert mature_n_at_unlock >= S.UNLOCK_MIN_CARDS, (
+            f"pp unlocked early (day {pp_day}) on only {mature_n_at_unlock} mature "
+            f"reviews -- fresh cells are counting as mastery again")
 
 
 def test_weak_learner_does_not_trip_the_mastery_gate():

@@ -14,24 +14,14 @@ MIN_NEW_PER_DAY = 10          # never stall to zero -- a floor keeps momentum
 RETENTION_TARGET = 0.85       # below this, throttle intake
 MATURE_STABILITY_DAYS = 7.0   # what counts as "known" for both stats and throttle
 
-# The governor was on the wrong pedal. New cards were throttled; REVIEWS -- 80-90%
-# of the actual load -- were not capped at all. Simulated over 48 days at 50
-# words/day and a 75% pass rate (real fsrs, real interleave):
-#
-#   steady state   median 332/day, p90 461, MAX 486   (week 7 = 465/day = ~85 min)
-#   3-day gap @d26 632 reps on the return day         (~115 min) vs 367 normal
-#
-# So the cap must NOT shrink a normal day -- he explicitly accepted ~90-110
-# min/day -- it must stop a missed day from costing double. 500 sits just above
-# the simulated steady-state maximum (486), so it never binds when he's on track
-# and only ever clips the spike, to roughly one normal day. The remainder rolls
-# forward: an overdue card is not a lost card, FSRS just sees a longer
-# elapsed_days.
-#
-# Fixed, not adaptive-on-served-count: a cap derived from what he ACTUALLY did
-# would ratchet itself down (cap -> fewer served -> lower median -> lower cap),
-# which is a death spiral that looks like adaptation.
-REVIEW_BUDGET_PER_DAY = 500
+# There is no daily review cap. An earlier design hard-stopped the day at 500
+# reviews (REVIEW_BUDGET_PER_DAY) to keep a missed day from costing double -- but
+# at the tighter cadence (DESIRED_RETENTION 0.93 + the maturity-gated fast path)
+# the steady-state load sits ABOVE 500, so the cap bound every day, and its
+# backlog throttle then choked new-word intake permanently. Nick's call: no cap.
+# On a heavy day he'd rather clear the whole queue, and overdue reviews just come
+# back due (FSRS reads the longer elapsed_days). New-word intake is throttled on
+# measured_retention instead -- see new_allowance.
 
 # The bounded block -- the single highest-leverage adherence fix in the app, and
 # the one thing Duolingo does that this didn't.
@@ -62,6 +52,15 @@ REVIEW_BUDGET_PER_DAY = 500
 # counting ramp screens would end block 1 after six words, and the block would
 # stop being the unit he repeats. It still ENDS, which is the whole job.
 BLOCK_SIZE = 20
+
+# New words are introduced a BLOCK at a time, not one-at-a-time. A single word run
+# meet -> recognize -> assemble -> produce as four consecutive screens has no
+# retrieval gap: by "produce" he just saw the answer three screens ago. Introducing
+# ONRAMP_BLOCK words together and then cycling their steps (meet x5, recognize x5,
+# assemble x5, produce x5) puts real distance between meeting a word and producing
+# it -- the interleaving that makes production stick. Capped by the daily new-word
+# allowance so a block never introduces past the throttle. See main._pick_next.
+ONRAMP_BLOCK = 5
 
 
 def speaker_gender(conn) -> str | None:
@@ -113,7 +112,11 @@ def agree_gender(form: str, gender: str) -> str:
         return form                      # nothing to agree (shouldn't happen)
     return f"{head} {last}" if head else last
 
-DESIRED_RETENTION = 0.90
+# The scheduler's interval target. Raised 0.90 -> 0.93 so words cycle sooner --
+# a production trainer wants more passes, not longer gaps. Measured Good cadence:
+# 0h -> 1d -> 5d -> 19d (was 2d -> 9d -> 44d). This is ONLY the interval target;
+# RETENTION_TARGET (0.85 throttle) and UNLOCK_RETENTION (0.90 ladder) are separate.
+DESIRED_RETENTION = 0.93
 
 # The tense ladder. Nick knows only the presente today and wants the rest "over
 # time", so tenses unlock progressively rather than landing all at once.
@@ -177,13 +180,19 @@ def near_miss_due(due_iso: str, now: dt.datetime, is_near_miss: bool) -> str:
 
 
 def rating_for(verdict: Verdict, used_wordbank: bool = False, fast: bool = False,
-               error_count: int | None = None) -> Rating:
+               error_count: int | None = None, mature: bool = False) -> Rating:
     if used_wordbank:
         # The plan is explicit: reaching for the word bank marks the card
         # unlearned. Recognising the answer among options is not retrieval.
         return Rating.Again
     r = _VERDICT_RATING[verdict]
-    if fast and r == Rating.Good:
+    # Fast (<3s) -> Easy, but ONLY once the card is genuinely MATURE. A word he
+    # just learned is answered fast every time -- it's fresh on screen -- so the
+    # unguarded bonus rocketed just-learned cards to 11d -> 77d -> 450d (measured).
+    # A fast answer on a card that has actually held (stability >= mature) is real
+    # instant recall and still earns Easy; a fast answer on a young card is just
+    # Good, so it keeps cycling until it has earned the long interval.
+    if fast and mature and r == Rating.Good:
         return Rating.Easy
     # Near-miss softening (sentences only): exactly ONE wrong token on an
     # otherwise-correct sentence keeps the card as Hard instead of a full reset.
@@ -275,11 +284,6 @@ def reviews_done_today(conn) -> int:
     """
     return conn.execute(
         "SELECT COUNT(*) n FROM review WHERE date(ts) = date('now')").fetchone()["n"]
-
-
-def review_budget_left(conn) -> int:
-    """Reviews still servable today. 0 means stop -- the rest rolls forward."""
-    return max(0, REVIEW_BUDGET_PER_DAY - reviews_done_today(conn))
 
 
 def _day_row(conn):
@@ -416,22 +420,7 @@ def block_summary(conn, content=None) -> dict:
         "reviews_left": conn.execute(
             "SELECT COUNT(*) c FROM card WHERE due IS NOT NULL AND due <= ?",
             (dt.datetime.now(dt.UTC).isoformat(),)).fetchone()["c"],
-        "budget_left": review_budget_left(conn),
     }
-
-
-def backlogged(conn) -> bool:
-    """True when due reviews alone exceed a whole day's budget.
-
-    The condition that matters after a missed day. Introducing new words while
-    this is true is how a 3-day gap turns into a fortnight of debt: every new
-    word is a fresh review stream on top of a queue he already can't clear.
-    """
-    now = dt.datetime.now(dt.UTC).isoformat()
-    n = conn.execute(
-        "SELECT COUNT(*) n FROM card WHERE due IS NOT NULL AND due <= ?",
-        (now,)).fetchone()["n"]
-    return n > REVIEW_BUDGET_PER_DAY
 
 
 def new_allowance(conn) -> tuple[int, float | None]:
@@ -442,13 +431,18 @@ def new_allowance(conn) -> tuple[int, float | None]:
     on there's nothing to protect.
     """
     ret = measured_retention(conn)
-    # Debt beats retention. measured_retention needs a card at stability >= 7
-    # reviewed TWICE, which the FSRS trajectory can't reach before ~day 11 -- so
-    # `ret` is None for the first week and a half and the retention gate is
-    # structurally incapable of firing during exactly the window where a flat
-    # 50/day buries him. The backlog is observable from day 1.
-    if backlogged(conn):
-        return MIN_NEW_PER_DAY, ret
+    # Throttle on RETENTION, not on pile size. There used to be a
+    # `if backlogged(conn): return MIN` here -- when due reviews exceeded a day's
+    # budget, intake was cut to the floor. That made sense while the day was
+    # capped at 500: a pile over 500 meant a missed day. With the cap gone
+    # (Nick's call -- he'd rather clear the whole queue on a heavy day) the pile
+    # is just the natural steady-state load he's chosen to carry, so gating on it
+    # would permanently choke vocabulary for no reason. The honest "am I falling
+    # behind" signal is measured_retention: if he stops keeping up, his mature
+    # reviews start failing and the retention scale below cuts intake on THAT.
+    # (Trade-off: retention is unmeasurable for ~11 days, so a missed day in the
+    # first week isn't caught -- acceptable for a daily grinder; the pile still
+    # comes due, it just doesn't slow new words.)
     if ret is None:
         return MAX_NEW_PER_DAY, None
     if ret >= RETENTION_TARGET:

@@ -1,19 +1,18 @@
-"""The review budget: a missed day must cost a normal day, not a double one.
+"""New-word intake throttles on RETENTION, not on pile size -- and there is no
+daily review cap.
 
-The app throttled NEW cards and never capped REVIEWS, which are 80-90% of the
-load. The governor was on the wrong pedal. Simulated over 48 days at 50
-words/day and a 75% pass rate (real fsrs, real interleave):
+The earlier design (see git history) hard-capped the day at 500 reviews and cut
+new-word intake to the floor whenever the due pile exceeded that cap
+("backlogged"). That made sense while 500 sat above the steady-state load. It
+stopped making sense at the tighter cadence (DESIRED_RETENTION 0.93 + the
+maturity-gated fast path): the steady-state load now sits ABOVE 500, so the cap
+bound every day and the backlog gate then choked vocabulary permanently.
 
-    steady state    median 332/day, p90 461, MAX 486
-    3-day gap @d26  632 reps on the return day (~115 min) vs 367 normal
-
-`main.py`'s `LIMIT 50` looked like a cap and is a page size -- the loop refills
-it. So there was no bound at all.
-
-These tests pin BOTH halves of the fix, because either alone leaves the hole:
-  * the review cap stops the spike;
-  * the backlog gate stops NEW words being poured on top of a queue he already
-    can't clear -- which is how a 3-day gap becomes a fortnight of debt.
+Nick's call: remove the cap. On a heavy day he clears the whole queue; overdue
+reviews just come back due. The honest "am I falling behind" signal is
+measured_retention -- if he stops keeping up, his mature reviews fail and the
+retention scale cuts intake on THAT, not on how big the (uncapped, expected)
+pile is. These tests pin that new contract.
 """
 
 import datetime as dt
@@ -54,78 +53,65 @@ def add_due(conn, n, card_type="produce_word"):
     conn.commit()
 
 
-def add_reviews_today(conn, n):
+def add_mature_reviews(conn, n, ok):
+    """n mature produce_word reviews today, `ok` of them passed. Drives
+    measured_retention: stability_before must be >= MATURE_STABILITY_DAYS, which
+    the LAG window reads from the PRIOR review's stability_after, so seed a mature
+    first review then the graded second."""
+    conn.execute("INSERT INTO card (item_key, card_type, state, stability) "
+                 "VALUES ('word:m:noun','produce_word',2,20.0)")
+    cid = conn.execute("SELECT last_insert_rowid() r").fetchone()["r"]
+    now = dt.datetime.now(dt.UTC)
     for i in range(n):
+        # prior review leaves the card mature (stability_after 20)
         conn.execute(
-            "INSERT INTO review (card_id, ts, rating, stability_after) "
-            "VALUES (1, datetime('now'), 3, 10.0)")
+            "INSERT INTO review (card_id, ts, rating, stability_after) VALUES (?,?,3,20.0)",
+            (cid, (now - dt.timedelta(minutes=2 * i + 1)).isoformat()))
+        # graded review: stability_before (LAG) == 20 >= 7 -> counts as mature
+        conn.execute(
+            "INSERT INTO review (card_id, ts, rating, stability_after) VALUES (?,?,?,20.0)",
+            (cid, (now - dt.timedelta(minutes=2 * i)).isoformat(), 3 if i < ok else 1))
     conn.commit()
 
 
-class TestReviewBudget:
-    def test_a_fresh_day_has_the_full_budget(self, p):
-        assert S.review_budget_left(p) == S.REVIEW_BUDGET_PER_DAY
-
-    def test_budget_decrements_with_work_done(self, p):
-        add_reviews_today(p, 120)
-        assert S.review_budget_left(p) == S.REVIEW_BUDGET_PER_DAY - 120
-
-    def test_budget_floors_at_zero_and_never_goes_negative(self, p):
-        add_reviews_today(p, S.REVIEW_BUDGET_PER_DAY + 250)
-        assert S.review_budget_left(p) == 0
-
-    def test_yesterdays_reviews_do_not_count_against_today(self, p):
-        # The cap is per-DAY. If it leaked across days it would ratchet shut and
-        # look exactly like the app deciding he was finished forever.
-        p.execute("INSERT INTO review (card_id, ts, rating, stability_after) "
-                  "VALUES (1, datetime('now','-1 day'), 3, 10.0)")
-        p.commit()
-        assert S.review_budget_left(p) == S.REVIEW_BUDGET_PER_DAY
-
-    def test_the_budget_does_not_bind_on_a_normal_day(self, p):
-        # The whole point: he ACCEPTED ~90-110 min/day. The cap must not shrink
-        # that. Simulated steady-state maximum is 486 reps; the cap sits above
-        # it, so a normal day is never clipped.
-        assert S.REVIEW_BUDGET_PER_DAY > 486, (
-            "cap is below the simulated steady-state max -- it would create "
-            "permanent debt on a day he did everything right")
+class TestNoReviewCap:
+    def test_the_cap_machinery_is_gone(self):
+        # The whole point of the change: there is no daily review budget anymore.
+        assert not hasattr(S, "REVIEW_BUDGET_PER_DAY")
+        assert not hasattr(S, "review_budget_left")
+        assert not hasattr(S, "backlogged")
 
 
-class TestBacklogGate:
-    def test_a_normal_queue_is_not_backlogged(self, p):
-        add_due(p, 100)
-        assert not S.backlogged(p)
-        assert S.new_allowance(p)[0] == S.MAX_NEW_PER_DAY
-
-    def test_a_gap_sized_queue_is_backlogged(self, p):
-        # The measured 3-day-gap return: 632 due.
+class TestIntakeThrottlesOnRetentionNotPile:
+    def test_a_huge_due_pile_does_not_throttle_new_words(self, p):
+        # The reversal: 632 due (the old "3-day gap" backlog) used to cut intake
+        # to the floor. With no cap the pile is just expected load -- intake holds.
         add_due(p, 632)
-        assert S.backlogged(p)
-
-    def test_backlog_throttles_new_words_to_the_floor(self, p):
-        add_due(p, 632)
-        allowed, _ = S.new_allowance(p)
-        assert allowed == S.MIN_NEW_PER_DAY, (
-            "new words are still pouring in on top of a backlog he can't clear")
-
-    def test_backlog_gate_fires_on_day_one_when_retention_cannot(self, p):
-        """The reason the gate is on the backlog and not on retention.
-
-        `measured_retention` needs a card at stability >= 7 reviewed TWICE, and
-        the FSRS trajectory can't reach that before ~day 11. So retention is
-        None -- and the allowance a flat 50 -- for the first week and a half, no
-        matter how badly he's doing. The retention gate is structurally
-        incapable of firing during exactly the window where 50/day buries him.
-        The backlog is observable immediately.
-        """
-        add_due(p, 632)
-        assert S.measured_retention(p) is None, "fixture no longer models day 1"
         allowed, ret = S.new_allowance(p)
-        assert ret is None
-        assert allowed == S.MIN_NEW_PER_DAY, (
-            "with no retention signal yet, a 632-card backlog still yields the "
-            "full 50/day -- the day-11 dead zone is unfixed")
+        assert ret is None, "no mature history yet -> retention unmeasured"
+        assert allowed == S.MAX_NEW_PER_DAY, (
+            "a big (uncapped, expected) pile must NOT choke vocabulary anymore")
 
-    def test_no_backlog_and_no_history_still_gives_the_full_ceiling(self, p):
-        # Don't over-correct: day 1 with an empty queue must still be 50.
+    def test_empty_queue_no_history_gives_the_ceiling(self, p):
         assert S.new_allowance(p)[0] == S.MAX_NEW_PER_DAY
+
+    def test_high_retention_keeps_the_ceiling(self, p):
+        add_mature_reviews(p, 20, ok=19)          # 95% -- coping fine
+        allowed, ret = S.new_allowance(p)
+        assert ret is not None and ret >= S.RETENTION_TARGET
+        assert allowed == S.MAX_NEW_PER_DAY
+
+    def test_low_retention_throttles_intake(self, p):
+        add_mature_reviews(p, 20, ok=12)          # 60% -- falling behind
+        allowed, ret = S.new_allowance(p)
+        assert ret is not None and ret < S.RETENTION_TARGET
+        assert S.MIN_NEW_PER_DAY <= allowed < S.MAX_NEW_PER_DAY, (
+            "when mature reviews start failing, intake must scale DOWN")
+
+    def test_retention_throttle_ignores_pile_size(self, p):
+        # Same failing retention, with and without a big pile -> same allowance.
+        # Proves the throttle is on retention, not on the queue depth.
+        add_mature_reviews(p, 20, ok=12)
+        low_only = S.new_allowance(p)[0]
+        add_due(p, 800)
+        assert S.new_allowance(p)[0] == low_only

@@ -186,11 +186,12 @@ class TestBlockSummary:
 
     def test_summary_carries_what_now(self, p):
         # The screen must be able to answer "what now?" without inventing
-        # anything: how much is left, and how much budget remains.
+        # anything: how many reviews are still due. (There is no daily budget
+        # anymore -- the cap was removed -- so no budget_left field.)
         answer(p, S.BLOCK_SIZE)
         s = S.block_summary(p)
-        assert "reviews_left" in s and "budget_left" in s
-        assert s["budget_left"] == S.REVIEW_BUDGET_PER_DAY - S.BLOCK_SIZE
+        assert "reviews_left" in s
+        assert "budget_left" not in s
 
 
 class TestTheTwoNumbersAgree:

@@ -61,14 +61,42 @@ def walk_ramp(client):
     """Advance past any teaching steps and return the next real card.
 
     A new word is now TAUGHT before it's tested (meet -> recognize -> assemble),
-    so the tests have to walk the ramp exactly as he would.
+    and words are introduced a BLOCK at a time with their steps interleaved, so
+    the tests have to walk the whole block's ramp exactly as he would.
     """
-    for _ in range(20):
+    for _ in range(60):
         r = client.get("/api/next").json()
         if r.get("kind") != "learn":
             return r
         client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
     raise AssertionError("ramp never terminated")
+
+
+def ramp_sequence(client, n=60):
+    """Answer every learn step correct, recording (step, item_key), until a real
+    card is served. Returns (sequence, first_real_card)."""
+    seq = []
+    for _ in range(n):
+        r = client.get("/api/next").json()
+        if r.get("kind") != "learn":
+            return seq, r
+        seq.append((r["step"], r["item_key"]))
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+    raise AssertionError("ramp never terminated")
+
+
+def advance_to_step(client, want_step, want_key=None, n=60):
+    """Answer steps correct until one at `want_step` (and, if given, `want_key`)
+    is served; return it WITHOUT answering it (so the caller can inspect or fail
+    it)."""
+    for _ in range(n):
+        r = client.get("/api/next").json()
+        assert r.get("kind") == "learn", \
+            f"reached {r.get('kind')} before any {want_step} step"
+        if r["step"] == want_step and (want_key is None or r["item_key"] == want_key):
+            return r
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+    raise AssertionError(f"step {want_step} never reached")
 
 
 def test_health(env):
@@ -89,35 +117,51 @@ class TestOnRamp:
         assert r["step"] == "meet", "a brand-new word must not open as a test"
         assert r["lemma"] == "casa" and r["gloss"] == "house"
 
-    def test_ladder_order(self, env):
+    def test_block_is_capped_by_the_daily_allowance(self, env, monkeypatch):
+        # A block must never introduce past the throttle. With the allowance
+        # forced to 3 (< ONRAMP_BLOCK), the first block gathers only 3 words even
+        # though 4 are available and the block size is 5.
+        client, _, main = env
+        import scheduler
+        monkeypatch.setattr(scheduler, "MAX_NEW_PER_DAY", 3)
+        client.get("/api/next")                       # triggers the first block
+        rows = main.progress().execute(
+            "SELECT COUNT(*) c FROM onramp WHERE item_key NOT LIKE 'conj:%'"
+        ).fetchone()["c"]
+        assert rows == 3, f"block ignored the allowance cap: created {rows} rows"
+
+    def test_block_is_met_together_then_steps_interleave(self, env):
+        # New words come in a BLOCK: the whole block is MET before any word is
+        # recognized, and recognized before any is assembled -- so producing a
+        # word is separated from meeting it by the rest of the block (the whole
+        # point of the change). Not four screens of one word back-to-back.
         client, _, _ = env
-        seen = []
-        for _ in range(3):
-            r = client.get("/api/next").json()
-            assert r["kind"] == "learn"
-            seen.append(r["step"])
-            client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
-        assert seen == ["meet", "recognize", "assemble"]
-        # ...and only then is it a real, gradeable production card.
-        r = client.get("/api/next").json()
-        assert r["kind"] == "new" and r["card_type"] == "produce_word"
-        assert r["prompt"] == "house"
+        seq, first = ramp_sequence(client)
+        steps = [s for s, _ in seq]
+        # the four fixture words are all met first
+        assert steps[:4] == ["meet"] * 4, steps
+        assert len({k for s, k in seq if s == "meet"}) == 4, "block didn't gather 4 words"
+        # progression is monotonic: every meet precedes every recognize precedes
+        # every assemble. That is the interleave.
+        rank = {"meet": 0, "recognize": 1, "assemble": 2}
+        ranks = [rank[s] for s in steps]
+        assert ranks == sorted(ranks), f"steps not interleaved by progression: {steps}"
+        # ...and only after the block ramps is the first real production card
+        # served, in rank order (casa = house).
+        assert first["kind"] == "new" and first["card_type"] == "produce_word"
+        assert first["prompt"] == "house"
 
     def test_recognize_offers_real_distractors(self, env):
+        # Target a noun (casa): distractors are same-POS, and the 4-word fixture
+        # has only one verb, so a verb's recognize legitimately has no peers.
         client, _, _ = env
-        r = client.get("/api/next").json()
-        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
-        r = client.get("/api/next").json()
-        assert r["step"] == "recognize"
+        r = advance_to_step(client, "recognize", want_key="word:casa:noun")
         assert r["gloss"] in r["options"]
         assert len(r["options"]) >= 2
 
     def test_wrong_recognize_repeats_the_step(self, env):
         client, _, _ = env
-        r = client.get("/api/next").json()
-        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
-        r = client.get("/api/next").json()
-        assert r["step"] == "recognize"
+        r = advance_to_step(client, "recognize")
         out = client.post("/api/onramp",
                           json={"item_key": r["item_key"], "correct": False}).json()
         assert out["repeated"] and out["step"] == "recognize", \
@@ -125,16 +169,12 @@ class TestOnRamp:
 
     def test_assemble_tiles_contain_the_answer_plus_decoys(self, env):
         client, _, _ = env
-        r = client.get("/api/next").json()
-        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
-        r = client.get("/api/next").json()
-        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
-        r = client.get("/api/next").json()
-        assert r["step"] == "assemble"
+        r = advance_to_step(client, "assemble")
+        answer = r["lemma"]
         tiles = list(r["tiles"])
-        for ch in "casa":
-            assert ch in tiles, f"tile {ch!r} missing"
-        assert len(tiles) > len("casa"), "decoys stop the tile count leaking the length"
+        for ch in answer:
+            assert ch in tiles, f"tile {ch!r} missing for {answer!r}"
+        assert len(tiles) > len(answer), "decoys stop the tile count leaking the length"
 
     def test_imported_words_skip_teaching_but_not_testing(self, env):
         client, tmp, main = env
@@ -142,14 +182,16 @@ class TestOnRamp:
         p.execute("INSERT INTO known_import (item_key, source, raw) "
                   "VALUES ('word:casa:noun','duolingo','casa')")
         p.commit()
-        r = client.get("/api/next").json()
-        assert r["kind"] == "learn"
-        assert r["step"] == "assemble", "a word he's met must not be re-taught"
-        assert r["imported"] is True
-        # ...but he still has to produce it. Met is not mastered.
-        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
-        r = client.get("/api/next").json()
-        assert r["card_type"] == "produce_word"
+        # casa is imported -> it must skip meet/recognize and only be ASSEMBLEd,
+        # even though it's introduced alongside non-imported words in the block.
+        seq, _ = ramp_sequence(client)
+        casa_steps = [s for s, k in seq if k == "word:casa:noun"]
+        assert casa_steps == ["assemble"], \
+            f"an imported word must not be re-taught, got steps {casa_steps}"
+        # ...but he still has to produce it. Met is not mastered: its ramp reaches
+        # 'done', which is what mints the produce_word card.
+        assert p.execute("SELECT step FROM onramp WHERE item_key='word:casa:noun'")\
+                .fetchone()["step"] == "done"
 
 
 class TestQueueCannotLoseCards:

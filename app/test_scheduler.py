@@ -70,8 +70,12 @@ class TestRatingMap:
     def test_wordbank_forces_again_even_when_correct(self):
         assert rating_for(Verdict.CORRECT, used_wordbank=True) == Rating.Again
 
-    def test_fast_correct_is_easy(self):
-        assert rating_for(Verdict.CORRECT, fast=True) == Rating.Easy
+    def test_fast_correct_is_easy_only_when_mature(self):
+        # Fast->Easy now requires the card to have matured first (a just-learned
+        # word is answered fast EVERY time and would otherwise rocket its interval;
+        # see TestFastPathNeedsMaturity in test_grading.py).
+        assert rating_for(Verdict.CORRECT, fast=True, mature=True) == Rating.Easy
+        assert rating_for(Verdict.CORRECT, fast=True, mature=False) == Rating.Good
 
 
 class TestRetention:

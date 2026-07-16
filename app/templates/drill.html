@@ -1092,10 +1092,8 @@ async function next() {
       ? ` Next card in ${w < 60 ? 'under a minute' : Math.round(w / 60) + ' min'} —`
         + ' this page will pick it up.'
       : '';
-    $('donewhy').textContent = (r.reason === 'done_reviews'
-      ? 'Today’s reviews are done. The rest come back tomorrow, a little overdue — '
-        + 'the schedule absorbs it.'
-      : 'Today’s intake is done. Reviews return as they fall due.') + soon;
+    $('donewhy').textContent = 'Queue clear — nothing due and today’s intake is '
+      + 'done. Reviews return as they fall due.' + soon;
     // Poll only while something is actually coming, and only while this screen
     // is up -- a timer that outlives the screen would yank a card onto a
     // different panel.

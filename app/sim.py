@@ -24,15 +24,16 @@ DISCIPLINE (this project's failure mode is SILENT bugs -- green code that's wron
     * Randomness is seeded; runs are reproducible.
 
 WHAT IS REAL vs REPLICATED
-    REAL   (imported + called):  fsrs.Scheduler(desired_retention=0.90) via
-           scheduler.scheduler(); scheduler.rating_for(verdict, fast=...); every
-           constant (MAX_NEW_PER_DAY, REVIEW_BUDGET_PER_DAY, BLOCK_SIZE,
-           MATURE_STABILITY_DAYS, RETENTION_TARGET, MIN_NEW_PER_DAY, TENSE_LADDER,
-           UNLOCK_RETENTION, UNLOCK_MIN_CARDS).
+    REAL   (imported + called):  fsrs.Scheduler(desired_retention=0.93) via
+           scheduler.scheduler(); scheduler.rating_for(verdict, fast=..., mature=...);
+           every constant (MAX_NEW_PER_DAY, BLOCK_SIZE, MATURE_STABILITY_DAYS,
+           RETENTION_TARGET, MIN_NEW_PER_DAY, TENSE_LADDER, UNLOCK_RETENTION,
+           UNLOCK_MIN_CARDS).
     REPLICATED (pinned by reconciliation tests): the SQL of productive_count,
-           backlogged, measured_retention, tense_retention, new_allowance,
-           unlocked_tenses -- because those functions hardcode SQLite date('now')
-           and cannot be time-travelled over a 48-day horizon.
+           measured_retention, tense_retention, new_allowance, unlocked_tenses --
+           because those functions hardcode SQLite date('now') and cannot be
+           time-travelled over a 48-day horizon. There is no review cap and no
+           backlog gate (both removed with the daily cap).
 """
 
 from __future__ import annotations
@@ -94,13 +95,14 @@ class Learner:
         self.typo_prob = typo_prob
         self.rng = random.Random(seed)
 
-    def rate(self) -> Rating:
+    def rate(self, mature: bool = False) -> Rating:
         if self.rng.random() < self.pass_prob:
             if self.rng.random() < self.typo_prob:
                 # right idea, shaky spelling -> CORRECT_TYPO -> Hard (never fast)
                 return S.rating_for(Verdict.CORRECT_TYPO)
             fast = self.rng.random() < self.fast_prob
-            return S.rating_for(Verdict.CORRECT, fast=fast)
+            # fast->Easy only once the card has matured (mirrors rating_for).
+            return S.rating_for(Verdict.CORRECT, fast=fast, mature=mature)
         # a confusable near-miss is the worst kind of miss -> Again
         return S.rating_for(Verdict.WRONG_WORD)
 
@@ -126,12 +128,6 @@ def productive_count(cards) -> int:
         if len(days) >= 2:
             n += 1
     return n
-
-
-def backlogged(cards, now: dt.datetime) -> bool:
-    """Replica of scheduler.backlogged(): due count > REVIEW_BUDGET_PER_DAY."""
-    due = sum(1 for c in cards if c.due is not None and c.due <= now)
-    return due > S.REVIEW_BUDGET_PER_DAY
 
 
 def measured_retention(cards, now: dt.datetime, days: int = 7) -> float | None:
@@ -182,10 +178,9 @@ def tense_retention(cards, mood: str, tense: str) -> tuple[float | None, int]:
 
 
 def new_allowance(cards, now: dt.datetime) -> tuple[int, float | None]:
-    """Replica of scheduler.new_allowance()."""
+    """Replica of scheduler.new_allowance(): retention-only throttle (the
+    pile-size `backlogged` gate was removed with the daily review cap)."""
     ret = measured_retention(cards, now)
-    if backlogged(cards, now):
-        return S.MIN_NEW_PER_DAY, ret
     if ret is None:
         return S.MAX_NEW_PER_DAY, None
     if ret >= S.RETENTION_TARGET:
@@ -260,7 +255,7 @@ class Simulator:
     # -- one review ---------------------------------------------------------
     def _review(self, c: SimCard, day_index: int, clock: dt.datetime) -> dt.datetime:
         sb = c.stability                      # stability BEFORE (None on 1st)
-        rating = self.learner.rate()
+        rating = self.learner.rate(mature=(sb or 0) >= S.MATURE_STABILITY_DAYS)
         c.fcard, _ = self.sched.review_card(
             c.fcard, rating, review_datetime=clock)
         c.reviews.append((day_index, int(rating), sb, c.stability, clock))
@@ -327,8 +322,9 @@ class Simulator:
         sent_today = 0
 
         while True:
-            if reviews_today >= S.REVIEW_BUDGET_PER_DAY:
-                break
+            # No daily review cap (removed with scheduler's hard stop). The loop
+            # drains all due-now reviews + the day's new work, then breaks at the
+            # bottom when nothing is due and the allowance is spent.
 
             # 1) DUE NOW (due <= clock) -- reviews before new work, like _pick_next
             nxt = self._peek_valid()

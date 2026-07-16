@@ -220,6 +220,44 @@ class TestNearMissRating:
         assert near_miss_due(soon, now, is_near_miss=True) == soon, "already-soon isn't pushed out"
 
 
+class TestFastPathNeedsMaturity:
+    """The measured bug: a just-learned word is answered fast EVERY time (it's
+    fresh on screen), so the unguarded fast->Easy bonus rocketed it 11d -> 77d ->
+    450d. Easy must require the card to have actually MATURED first. Then a fast
+    answer on a young card is Good (keeps cycling), and only a fast answer on a
+    card that has held earns Easy.
+    """
+
+    def test_fast_on_a_young_card_is_good_not_easy(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        assert rating_for(Verdict.CORRECT, fast=True, mature=False) == Rating.Good
+
+    def test_fast_on_a_mature_card_is_easy(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        assert rating_for(Verdict.CORRECT, fast=True, mature=True) == Rating.Easy
+
+    def test_slow_is_unaffected_by_maturity(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        assert rating_for(Verdict.CORRECT, fast=False, mature=True) == Rating.Good
+        assert rating_for(Verdict.CORRECT, fast=False, mature=False) == Rating.Good
+
+    def test_the_just_learned_rocket_is_gone(self):
+        # End to end through FSRS at the live retention: a just-learned card
+        # (stability 0) answered fast now schedules days, not 11+.
+        import datetime as dt
+        from fsrs import Scheduler, Card, Rating
+        from scheduler import rating_for, DESIRED_RETENTION
+        s = Scheduler(desired_retention=DESIRED_RETENTION)
+        now = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+        r = rating_for(Verdict.CORRECT, fast=True, mature=False)  # young + fast
+        card, _ = s.review_card(Card(), r, review_datetime=now)
+        days = (card.due - now).total_seconds() / 86400
+        assert days <= 3, f"a just-learned fast answer still rockets to {days:.0f}d"
+
+
 class TestPrimitives:
     def test_levenshtein(self):
         assert levenshtein("casa", "cosa") == 1
