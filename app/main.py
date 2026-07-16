@@ -7,10 +7,12 @@ requires opening a terminal, it won't happen in week five.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import json
 import os
 import random
 import re
+import threading
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI
@@ -79,6 +81,25 @@ def progress():
     return _progress
 
 
+# The progress() connection is a single shared handle (check_same_thread=False)
+# and FastAPI runs each sync endpoint in its own threadpool thread. Two threads
+# operating the same sqlite connection at once corrupt it -- `InterfaceError` on
+# an INSERT, and worse, a `SELECT * FROM card` that silently returns nothing so a
+# graded answer VANISHES with a 404 he can't understand. A double-Enter or two
+# open tabs is enough. Serialize the write endpoints on one lock: single-user,
+# so the throughput cost is nil and the corruption is gone. functools.wraps
+# keeps the real signature so FastAPI still injects the request models.
+_write_lock = threading.Lock()
+
+
+def _serialized(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _write_lock:
+            return fn(*args, **kwargs)
+    return wrapper
+
+
 def lexicon() -> set[str]:
     global _lexicon
     if not _lexicon:
@@ -137,16 +158,32 @@ def api_alerts():
     nobody reads". A backup that has been silently failing for a week is
     indistinguishable from one that works, right up until the day you need it.
     """
+    alerts = []
+    diag = db.DATA_DIR / "DIAGNOSIS_FAILING"
+    if diag.exists():
+        try:
+            d = diag.read_text().strip().splitlines()
+            dwhen, dwhy = (d[0] if d else "?"), (d[1] if len(d) > 1 else "")
+        except OSError:
+            dwhen, dwhy = "?", ""
+        alerts.append({
+            "kind": "diagnosis",
+            "text": "Error diagnosis has stopped — new mistakes aren't being analyzed "
+                    "and targeted practice won't adapt.",
+            "detail": dwhy,
+            "since": dwhen,
+            "agent": BACKUP_AGENT,
+        })
     sentinel = db.DATA_DIR / "BACKUP_FAILING"
     if not sentinel.exists():
-        return {"alerts": []}
+        return {"alerts": alerts}
     try:
         detail = sentinel.read_text().strip().splitlines()
         when = detail[0] if detail else "?"
         why = detail[1] if len(detail) > 1 else ""
     except OSError:
         when, why = "?", ""
-    return {"alerts": [{
+    return {"alerts": alerts + [{
         "kind": "backup",
         "text": "Backups are failing — your progress is not being saved anywhere else.",
         "detail": why,
@@ -778,6 +815,7 @@ class SpeakerGender(BaseModel):
 
 
 @app.post("/api/speaker")
+@_serialized
 def api_speaker(s: SpeakerGender):
     """Answer the one question the app cannot avoid asking.
 
@@ -797,6 +835,7 @@ class ParadigmSeen(BaseModel):
 
 
 @app.post("/api/paradigm")
+@_serialized
 def api_paradigm(s: ParadigmSeen):
     """He's read the table. Stop showing it and start drilling its cells.
 
@@ -815,6 +854,7 @@ def api_paradigm(s: ParadigmSeen):
 
 
 @app.post("/api/onramp")
+@_serialized
 def api_onramp(s: RampStep):
     """Advance a word along the teaching ramp.
 
@@ -933,23 +973,37 @@ def _diagnose_review(review_id: int, answer: str, target: str) -> None:
     connection so we never touch the request's shared handles from this thread.
     """
     import diagnose
+    sentinel = db.DATA_DIR / "DIAGNOSIS_FAILING"
     try:
         c = db.connect_content()
         rows = diagnose.diagnose_sentence(answer, target, c)
-        if not rows:
-            return
         p = db.connect_progress()
-        p.executemany(
-            "INSERT INTO diagnosis (review_id, class, detail, token_pos) "
-            "VALUES (?,?,?,?)",
-            [(review_id, d["cls"], d.get("detail"), d.get("token_pos")) for d in rows],
-        )
-        p.commit()
-    except Exception:
+        if rows:
+            p.executemany(
+                "INSERT INTO diagnosis (review_id, class, detail, token_pos) "
+                "VALUES (?,?,?,?)",
+                [(review_id, d["cls"], d.get("detail"), d.get("token_pos")) for d in rows],
+            )
+            p.commit()
+        # Success clears a stale failure flag -- the chain is alive again.
+        sentinel.unlink(missing_ok=True)
+    except Exception as e:
+        # Never crash the bg thread -- but never fail SILENTLY either. If
+        # diagnosis breaks (schema drift, a diagnose.py regression, a swapped
+        # content.db), the whole diagnosis->remediation chain quietly stops and
+        # nothing tells him. Drop a sentinel surfaced in /api/alerts, exactly
+        # like backups. This is the project's signature failure mode; don't ship
+        # it unlit.
+        try:
+            sentinel.write_text(
+                dt.datetime.now(dt.UTC).isoformat() + "\n" + repr(e)[:200])
+        except OSError:
+            pass
         return
 
 
 @app.post("/api/answer")
+@_serialized
 def api_answer(a: Answer, bg: BackgroundTasks):
     p, c = progress(), content()
     card_row = p.execute("SELECT * FROM card WHERE id=?", (a.card_id,)).fetchone()
@@ -1073,6 +1127,7 @@ class Override(BaseModel):
 
 
 @app.post("/api/block/next")
+@_serialized
 def api_block_next():
     """He finished a block and wants another. Moves the boundary forward.
 
@@ -1085,6 +1140,7 @@ def api_block_next():
 
 
 @app.post("/api/override")
+@_serialized
 def api_override(o: Override):
     """'I was actually right' -- re-rate the last review as Good.
 
@@ -1214,6 +1270,7 @@ def api_milan_summary(session: str):
 
 
 @app.post("/api/milan/answer")
+@_serialized
 def api_milan_answer(m: MilanAnswer):
     """Grade a cold answer with the REAL grader and record it. No FSRS, no card
     state -- the Milan Set is a measurement, not a lesson, and it must never

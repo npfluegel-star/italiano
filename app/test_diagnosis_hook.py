@@ -202,6 +202,47 @@ def test_remediation_steers_conjugation_toward_the_weak_class(env):
         "recurring aux errors must steer conjugation toward the passato prossimo"
 
 
+def test_diagnosis_failure_is_not_silent(env):
+    """The project's signature failure mode, closed for this feature: if
+    diagnosis breaks, it must LIGHT AN ALERT, not fail silently and let the
+    whole diagnosis->remediation chain quietly stop.
+    """
+    import db
+    import diagnose
+    main = env
+    rid = _seed_review(main)
+    sentinel = db.DATA_DIR / "DIAGNOSIS_FAILING"
+    orig = diagnose.diagnose_sentence
+
+    def boom(*a, **k):
+        raise RuntimeError("simulated diagnosis break")
+    diagnose.diagnose_sentence = boom
+    try:
+        main._diagnose_review(rid, "ho andato", "sono andato")  # must not raise
+        assert sentinel.exists(), "a diagnosis failure must drop a sentinel"
+        alerts = main.api_alerts()["alerts"]
+        assert any(a["kind"] == "diagnosis" for a in alerts), \
+            "the failure must surface in /api/alerts, not just a file"
+    finally:
+        diagnose.diagnose_sentence = orig
+    # ...and a subsequent SUCCESS clears it -- the chain is alive again.
+    main._diagnose_review(rid, "sono andato a casa", "sono andato a casa")
+    assert not sentinel.exists(), "recovery must clear the alert"
+
+
+def test_write_endpoints_are_serialized():
+    # The concurrency guard: the shared-connection writers must run under the
+    # lock so two threads can't corrupt it (silent 404 on a graded answer).
+    import main
+    assert hasattr(main.api_answer, "__wrapped__"), "api_answer must be serialized"
+    # the lock actually serializes: a holder blocks a second acquirer
+    assert main._write_lock.acquire(blocking=False)
+    try:
+        assert not main._write_lock.acquire(blocking=False), "lock isn't exclusive"
+    finally:
+        main._write_lock.release()
+
+
 def test_mature_near_miss_is_not_exiled_months_out(env):
     """The audit's worst finding, end to end: a single-token miss on a MATURE
     sentence card (high stability) must come back within days, keeping its
