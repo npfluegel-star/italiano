@@ -401,7 +401,7 @@ class TestDrillJavaScript:
         m = re.search(r"if \(btn\.dataset\.armed\) \{ usedHint = true;", body)
         assert m, "usedHint is no longer gated behind the second press"
         # ...and the price must be shown on the unarmed branch, before charging.
-        assert "counts the card as unlearned — press again to see it" in body, \
+        assert "counts the card unlearned — press again" in body, \
             "the price is not stated before it's charged"
 
     def test_the_word_bank_charges_the_same_way(self):

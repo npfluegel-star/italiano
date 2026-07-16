@@ -874,8 +874,8 @@ function setMute(v) {
     // States its own state, like every other readout here. No icon to decode.
     b.textContent = v ? 'Audio off' : 'Audio';
     b.setAttribute('aria-pressed', v ? 'true' : 'false');
-    b.title = v ? 'Silent — click to speak the Italian on reveal'
-                : 'Speaking the Italian on reveal — click to silence';
+    b.title = v ? 'Silent — click to speak on reveal'
+                : 'Speaks on reveal — click to mute';
   }
 }
 
@@ -1121,7 +1121,7 @@ async function next() {
     delete $('bankbtn').dataset.armed;
     $('bankbtn').innerHTML = 'Word bank';
     arm($('bankbtn'),
-        'the word bank counts the card as unlearned — press again to see it',
+        'word bank counts the card unlearned — press again',
         'Show it?',
         () => {
       $('bank').hidden = false;
@@ -1474,7 +1474,7 @@ function arm(btn, price, label, pay) {
 }
 
 arm($('hint'),
-    'the hint counts the card as unlearned \u2014 press again to see it',
+    'hint counts the card unlearned — press again',
     'Show it?<span class="kbd">&#8997;H</span>',
     () => {
       $('hinttext').textContent =
