@@ -29,16 +29,32 @@ def conn():
     return c
 
 
-def drill(conn, mood, tense, n, correct):
-    """n reviews of conjugation cards for a tense, `correct` of them passing."""
+def drill(conn, mood, tense, n, correct, mature=True):
+    """n conjugation cards for a tense, `correct` of them passing on the review
+    the mastery gate counts.
+
+    mature=True (default): each card gets a WARMUP review first (an earlier ts,
+    stability_after=10), so the counted review's stability GOING IN is already
+    >= MATURE_STABILITY_DAYS and thus counts toward mastery. This is what genuine
+    retention looks like -- a cell that held across a night, not a first answer.
+    mature=False: a single fresh review per card, stability_before NULL, which
+    the (fixed) gate must IGNORE -- answering 60 brand-new cells right once is
+    not mastery, it's the bug sim.py caught.
+    """
     for i in range(n):
         cur = conn.execute(
             "INSERT INTO card (item_key, card_type, state, stability) "
             "VALUES (?, 'conjugate', 2, 10)",
             (f"conj:v{i}:{mood}:{tense}:1s",))
+        cid = cur.lastrowid
+        if mature:
+            conn.execute(
+                "INSERT INTO review (card_id, rating, verdict, stability_after, ts) "
+                "VALUES (?, 3, 'x', 10, datetime('now', '-2 days'))", (cid,))
         conn.execute(
-            "INSERT INTO review (card_id, rating, verdict, stability_after) VALUES (?,?,?,10)",
-            (cur.lastrowid, 3 if i < correct else 1, "x"))
+            "INSERT INTO review (card_id, rating, verdict, stability_after, ts) "
+            "VALUES (?,?,?,10, datetime('now', '-1 day'))",
+            (cid, 3 if i < correct else 1, "x"))
     conn.commit()
 
 
@@ -64,10 +80,21 @@ class TestUnlock:
         assert [t[2] for t in out] == ["presente"]
 
     def test_mastery_opens_the_next_tense_early(self, conn):
-        # 100% on 60 presente reviews, on day 2 — well before the day-14 nudge.
+        # 100% on 60 presente reviews of MATURE cells (retained across a night),
+        # on day 2 — well before the day-14 nudge. Genuine mastery still unlocks
+        # early; the fix only stops FRESH correctness from counting.
         drill(conn, "indicative", "present", 60, 60)
         out = unlocked_tenses(conn, day_index=2)
         assert "passato prossimo" in [t[2] for t in out]
+
+    def test_fresh_cells_are_not_mastery(self, conn):
+        # The confirmed bug (app/sim.py): 60 brand-new presente cells each
+        # answered right ONCE, never retained overnight, must NOT read as mastery
+        # and unlock passato prossimo on day 2. Immature reviews don't count.
+        drill(conn, "indicative", "present", 60, 60, mature=False)
+        out = unlocked_tenses(conn, day_index=2)
+        assert [t[2] for t in out] == ["presente"], \
+            "answering fresh cells right once is not mastery — that was the bug"
 
     def test_poor_mastery_holds_the_gate(self, conn):
         drill(conn, "indicative", "present", 60, 30)   # 50%

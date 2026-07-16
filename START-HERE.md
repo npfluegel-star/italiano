@@ -68,9 +68,14 @@ stacked on top) and logs the override, so the grader's mistakes are inspectable.
 - **retention** — mature cards only. New-card failures deliberately don't count,
   or the throttle would chase its own tail.
 
-Honest expectation: ~1,500–1,700 genuinely productive words by September. 50 in
-≠ 50 retained; expect ~65%. The app reports the real number rather than
-flattering you.
+Honest expectation: this depends on YOUR pass rate, and the number is now
+simulated (app/sim.py), not guessed. At a ~75% pass rate — the realistic
+default — expect **~1,320–1,480 genuinely productive words by September**. The
+older "~1,500–1,700" figure turns out to require an ~82% pass rate; the
+simulator reproduces it only for a stronger learner. 50 new/day ≠ 50 retained,
+and at 75% pass the throttle holds new words to ~38–41/day (mature retention
+sits below the 85% target). The app reports the real number rather than
+flattering you — and now so does this doc.
 
 ## Tenses unlock as you go
 

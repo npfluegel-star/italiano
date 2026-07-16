@@ -159,9 +159,11 @@ def measured_retention(cards, now: dt.datetime, days: int = 7) -> float | None:
 
 
 def tense_retention(cards, mood: str, tense: str) -> tuple[float | None, int]:
-    """Replica of scheduler.tense_retention(): ALL-TIME pass rate + n on
-    conjugate cards for one tense. NOTE: no maturity filter -- this is the
-    suspected early-unlock bug the harness is built to probe."""
+    """Replica of scheduler.tense_retention(): MATURE-only pass rate + n on
+    conjugate cards for one tense. The maturity filter (stability GOING IN >=
+    MATURE_STABILITY_DAYS) is the fix for the early-unlock bug this harness
+    confirmed -- fresh cells answered right once are not mastery. Mirrors the
+    measured_retention replica above."""
     n = ok = 0
     for c in cards:
         if c.card_type != "conjugate" or c.tense is None:
@@ -169,6 +171,8 @@ def tense_retention(cards, mood: str, tense: str) -> tuple[float | None, int]:
         if (c.tense[0], c.tense[1]) != (mood, tense):
             continue
         for (dayi, rating, sb, sa, ts) in c.reviews:
+            if sb is None or sb < S.MATURE_STABILITY_DAYS:
+                continue
             n += 1
             if rating > 1:
                 ok += 1

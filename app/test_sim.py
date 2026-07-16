@@ -180,22 +180,35 @@ def test_measured_retention_none_before_maturity():
     assert sim.measured_retention(cards, now) is None
 
 
-# --- tense_retention (the raw, maturity-free gate input) --------------------
+# --- tense_retention (the MATURE-only gate input) --------------------------
 def test_tense_retention_matches_real():
     spec = []
-    # 40 presente conj reviews, 38 good -> 0.95 (enough to trip the mastery gate)
+    # 40 presente conj cells, each MATURE: a warmup review (stability 10) then
+    # the counted review, so stability GOING IN is >= 7. 38 good -> 0.95. Single
+    # fresh reviews would (correctly) be ignored by the fixed gate, so the stub
+    # must model genuine retention to exercise the match.
     for i in range(40):
         rating = 3 if i < 38 else 1
         spec.append({"card_type": "conjugate",
                      "item_key": f"conj:v{i}:indicative:present:1s",
-                     "state": 1, "stability": 2.0,
-                     "reviews": [(1, rating, 2.0)]})
+                     "state": 2, "stability": 10.0,
+                     "reviews": [(2, 3, 10.0), (1, rating, 10.0)]})
     conn, cards, now = _build(spec)
     real_ret, real_n = S.tense_retention(conn, "indicative", "present")
     mine_ret, mine_n = sim.tense_retention(cards, "indicative", "present")
-    assert real_n == 40
+    assert real_n == 40, "the 40 mature counted reviews (warmups excluded)"
     assert mine_n == real_n
     assert abs(mine_ret - real_ret) < 1e-9
+
+    # And the fix itself: 40 FRESH reviews (answered right once, never retained)
+    # must NOT count -- both replicas return (None, 0), mirroring each other.
+    fresh = [{"card_type": "conjugate",
+              "item_key": f"conj:f{i}:indicative:present:1s",
+              "state": 1, "stability": 2.0, "reviews": [(1, 3, 2.0)]}
+             for i in range(40)]
+    fconn, fcards, _ = _build(fresh)
+    assert S.tense_retention(fconn, "indicative", "present") == (None, 0)
+    assert sim.tense_retention(fcards, "indicative", "present") == (None, 0)
 
 
 # --- new_allowance (composition of the above) ------------------------------
@@ -377,36 +390,38 @@ def test_presente_cells_keep_growing_past_day_14():
 
 
 # ---------------------------------------------------------------------------
-# THE SUSPECTED BUG: the mastery gate (scheduler.py:432 tense_retention) is a
-# RAW all-time pass rate with NO maturity filter. First-exposure conj cells
-# answered correctly count as 'mastery', so a competent learner unlocks a tense
-# days before its nudge date -- defeating the progressive ladder.
+# THE BUG, NOW FIXED: the mastery gate (scheduler.py tense_retention) counted a
+# RAW all-time pass rate, so first-exposure conj cells answered right read as
+# 'mastery' and a competent learner unlocked tenses days before their nudge --
+# collapsing the progressive ladder. The fix adds a maturity filter (mirroring
+# measured_retention); this test now confirms the ladder is paced correctly.
 # ---------------------------------------------------------------------------
-def test_tense_mastery_gate_unlocks_early_for_a_competent_learner():
-    """FINDING (confirmed bug): at a 0.90 pass rate the passato prossimo (nudge
-    day 14) unlocks well before day 14 purely from raw first-exposure pass rate.
-
-    This is the instrument confirming the suspected defect: tense_retention has
-    no maturity filter, so ~40 freshly-introduced presente cells answered right
-    read as 'presente mastered' within days.
+def test_tense_ladder_is_paced_not_collapsed_for_a_competent_learner():
+    """The fix, verified end-to-end in a real 48-day trajectory: even at a 0.95
+    pass rate, passato prossimo does NOT unlock before its day-14 nudge, because
+    genuine mastery now requires RETAINED cells (mature going in), not fresh
+    first-exposure correctness. Before the fix this learner unlocked pp on day 2
+    and collapsed the whole ladder forward.
     """
     learner = sim.Learner(pass_prob=0.95, fast_prob=0.5, seed=3)
     s = sim.Simulator(days=48, learner=learner, seed=3)
-    unlocked_before_nudge = {}
+    unlocked_day = {}
     nudge = {label: day for (m, t, day, label) in S.TENSE_LADDER}
     for d in range(48):
         s._run_day(d)
         for (m, t, day, label) in S.TENSE_LADDER:
-            if (m, t) in s._unlocked and label not in unlocked_before_nudge:
-                unlocked_before_nudge[label] = d
-    pp_day = unlocked_before_nudge.get("passato prossimo")
-    assert pp_day is not None
-    assert pp_day < nudge["passato prossimo"], (
-        f"passato prossimo unlocked day {pp_day}, nudge is "
-        f"{nudge['passato prossimo']} -- if this no longer fires early, the "
-        f"maturity-free mastery gate may have been fixed")
-    # the whole ladder collapses forward for a strong learner
-    assert unlocked_before_nudge.get("futuro", 99) < nudge["futuro"]
+            if (m, t) in s._unlocked and label not in unlocked_day:
+                unlocked_day[label] = d
+    pp_day = unlocked_day.get("passato prossimo")
+    assert pp_day is not None, "passato prossimo should still open (by the nudge)"
+    assert pp_day >= nudge["passato prossimo"], (
+        f"passato prossimo unlocked day {pp_day} < nudge "
+        f"{nudge['passato prossimo']} -- the early-unlock bug is back: fresh "
+        f"cells are counting as mastery again")
+    # ...and the ladder no longer collapses forward: futuro (nudge 42) must not
+    # arrive early either.
+    assert unlocked_day.get("futuro", 0) >= nudge["futuro"], \
+        "the ladder collapsed forward -- maturity filter not holding"
 
 
 def test_weak_learner_does_not_trip_the_mastery_gate():

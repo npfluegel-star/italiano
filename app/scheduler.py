@@ -430,14 +430,34 @@ def new_allowance(conn) -> tuple[int, float | None]:
 
 
 def tense_retention(conn, mood: str, tense: str) -> tuple[float | None, int]:
-    """(retention, n) on conjugation cards for one tense. Mastery gate input."""
+    """(retention, n) on MATURE conjugation cards for one tense. Mastery gate input.
+
+    Mature-only, mirroring measured_retention -- and for the same reason. A raw
+    pass rate here was a measured bug (confirmed by app/sim.py): a freshly
+    introduced cell answered right ONCE, never retained overnight, counted as
+    mastery. At an 85% pass rate that unlocked passato prossimo on day 2 instead
+    of the day-14 nudge; at 95% the whole ladder collapsed -- defeating the
+    progressive-unlock design for exactly the competent learners it's meant to
+    pace. The gate must measure RETENTION (cells that held across a night), not
+    first-exposure correctness, so we count only reviews whose stability GOING IN
+    was already mature. LAG gives that per-card, same as measured_retention.
+    """
     row = conn.execute(
         """
-        SELECT COUNT(*) n, SUM(CASE WHEN r.rating > 1 THEN 1 ELSE 0 END) ok
-        FROM review r JOIN card c ON c.id = r.card_id
-        WHERE c.card_type = 'conjugate' AND c.item_key LIKE ?
+        WITH hist AS (
+            SELECT r.rating,
+                   LAG(r.stability_after) OVER (
+                       PARTITION BY r.card_id ORDER BY r.ts
+                   ) AS stability_before
+            FROM review r
+            JOIN card c ON c.id = r.card_id
+            WHERE c.card_type = 'conjugate' AND c.item_key LIKE ?
+        )
+        SELECT COUNT(*) n, SUM(CASE WHEN rating > 1 THEN 1 ELSE 0 END) ok
+        FROM hist
+        WHERE stability_before >= ?
         """,
-        (f"conj:%:{mood}:{tense}:%",),
+        (f"conj:%:{mood}:{tense}:%", MATURE_STABILITY_DAYS),
     ).fetchone()
     if not row or not row["n"]:
         return None, 0
