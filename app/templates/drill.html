@@ -378,7 +378,7 @@ body{
 }
 .pin::before{content:"▲";display:block;font-size:6px;line-height:1;margin-bottom:3px;text-align:center}
 
-.diff{margin-top:38px;display:flex;gap:20px;flex-wrap:wrap;color:var(--ink-2);font-size:11.5px}
+.diff{margin-top:24px;display:flex;gap:20px;flex-wrap:wrap;color:var(--ink-2);font-size:11.5px}
 .diff div{display:flex;gap:7px;align-items:baseline}
 .diff s{text-decoration-color:var(--ink-3);text-decoration-thickness:1px}
 /* the meaning of a wrong-but-real word, inline after it on the "you typed" line */
@@ -411,7 +411,7 @@ body{
   .gloss,.answer{font-size:40px}
   .act{margin-left:0;width:100%}
   .btn{flex:1}
-  .diff{gap:8px;flex-direction:column;margin-top:34px}
+  .diff{gap:8px;flex-direction:column;margin-top:22px}
 }
 
 
@@ -1093,9 +1093,9 @@ async function next() {
         + ' this page will pick it up.'
       : '';
     $('donewhy').textContent = (r.reason === 'done_reviews'
-      ? 'Today’s review budget is spent. The rest keep — they come back tomorrow, '
-        + 'a little more overdue, and the schedule absorbs them.'
-      : 'Today’s intake is spent. Reviews return as they fall due.') + soon;
+      ? 'Today’s reviews are done. The rest come back tomorrow, a little overdue — '
+        + 'the schedule absorbs it.'
+      : 'Today’s intake is done. Reviews return as they fall due.') + soon;
     // Poll only while something is actually coming, and only while this screen
     // is up -- a timer that outlives the screen would yank a card onto a
     // different panel.
@@ -1442,8 +1442,7 @@ $('b-stop').onclick = () => {
   $('done').hidden = false;
   $('state').textContent = 'Idle';
   $('donewhy').textContent =
-    'Nothing more is asked of you. The reviews keep — a day late costs hours of '
-    + 'stability, not the word.';
+    'Nothing more today. A day late costs a little stability, not the word.';
 };
 
 $('go').onclick = check;

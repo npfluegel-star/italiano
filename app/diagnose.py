@@ -39,6 +39,7 @@ agreement which are the solid classes):
 
 from __future__ import annotations
 
+import re
 import sqlite3
 
 import db
@@ -326,23 +327,18 @@ _TEACH_LABEL = {
 # grammar), never generated. None where there's no general rule (a wrong word is
 # vocabulary, not a rule). tense rules are keyed by the tense the answer NEEDED.
 _TEACH_RULE = {
-    "auxiliary": "In the passato prossimo, verbs of motion or change of state "
-                 "(andare, venire, nascere, diventare, restare…) take essere; "
-                 "most other verbs take avere.",
-    "agreement": "After essere, the past participle agrees with the subject in "
-                 "gender and number: -o (m.), -a (f.), -i (m. pl.), -e (f. pl.).",
-    "person":    "The verb ending marks who acts — match it to the subject "
-                 "(io, tu, lui/lei, noi, voi, loro).",
-    "clitic":    "Object pronouns (lo, la, mi, ti, ne…) go BEFORE a conjugated "
-                 "verb — “lo vedo” — but attach to an infinitive — “vederlo”.",
+    "auxiliary": "Motion/change verbs (andare, nascere, restare…) take essere; "
+                 "most others take avere.",
+    "agreement": "With essere, the participle agrees with the subject: -o/-a/-i/-e.",
+    "person":    "Match the ending to the subject: io, tu, lui/lei, noi, voi, loro.",
+    "clitic":    "Pronouns go before a conjugated verb (lo vedo), attach to an "
+                 "infinitive (vederlo).",
 }
 _TENSE_RULE = {
-    "present":   "The presente is for what happens now or generally.",
-    "perfect":   "The passato prossimo (avere/essere + participle) is for a "
-                 "completed past action.",
-    "imperfect": "The imperfetto is for ongoing, habitual or background past — "
-                 "“what was happening”.",
-    "future":    "The futuro is for what will happen.",
+    "present":   "Presente: now, or in general.",
+    "perfect":   "Passato prossimo: a completed past action.",
+    "imperfect": "Imperfetto: ongoing or habitual past — what was happening.",
+    "future":    "Futuro: what will happen.",
 }
 
 
@@ -358,26 +354,29 @@ def _teach_rule(d: dict) -> str | None:
 
 
 def _teach_text(d: dict) -> str:
-    """A clear, grounded lesson for one error -- reworded from the diagnosis so
-    it teaches rather than logs. No invented grammar; only what the lookup knows."""
-    cls, got, want = d.get("cls"), d.get("got"), d.get("want")
+    """The specific correction for one error, TIGHT -- an arrow, not a sentence.
+    The transferable rule (_teach_rule) carries the 'why', so this never repeats
+    it. Grounded in the diagnosis; no invented grammar."""
+    cls = d.get("cls")
+    got, want = d.get("got"), d.get("want")
     if cls == "auxiliary":
-        # detail already reads "used avere (ho) where this sentence takes essere (sono)"
-        return (d.get("detail") or "").capitalize() + \
-            " — this verb takes that auxiliary in the passato prossimo."
-    if cls == "agreement":
-        return f"The ending agrees with the subject: it's “{want}” here, not “{got}”."
+        gf = "essere" if got in ESSERE else "avere"
+        wf = "essere" if want in ESSERE else "avere"
+        return f"{gf} ({got}) → {wf} ({want})"
     if cls == "tense":
-        return (d.get("detail") or f"it's “{want}”, not “{got}”").capitalize() + "."
+        m = re.search(r"is (\w+), needs (\w+)", d.get("detail") or "")
+        return f"{m.group(1)} → {m.group(2)} ({want})" if m else f"{got} → {want}"
     if cls == "person":
-        return (d.get("detail") or f"it's “{want}”, not “{got}”").capitalize() + "."
+        return f"{got} → {want}"
+    if cls == "agreement":
+        return f"{want}, not {got}"
     if cls == "lexeme":
-        return f"“{got}” is a real word, but the one this sentence needs is “{want}”."
+        return f"“{got}” means something else — it’s “{want}”"
     if cls == "clitic":
-        return f"The object pronoun is placed differently: it should read “{want}”."
+        return f"word order — “{want}”"
     if cls == "word_count":
-        return "Check the number of words — one is missing or extra."
-    return f"“{got}” isn't the word here — it should be “{want}”."
+        return "a word is missing or extra"
+    return f"“{got}” → “{want}”"
 
 
 def teach_lines(diagnoses: list[dict]) -> list[dict]:
