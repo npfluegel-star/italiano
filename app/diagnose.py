@@ -59,13 +59,39 @@ def _load_aux(conn: sqlite3.Connection, lemma: str) -> set[str]:
     }
 
 
+# Participle / adjective agreement endings. The four gender-number vowels.
+PART_ENDINGS = ("o", "a", "i", "e")
+
+
+def _load_participles(conn: sqlite3.Connection) -> set[str]:
+    """Every past participle AND its four gender/number variants.
+
+    verb.participle stores the masculine singular (visto, andato, detto). We add
+    vista/visti/viste etc. so a participle is recognised whichever agreement form
+    appears. This set exists to fix a measured 19.5% misclassification: the most
+    common participles (visto, detto, dato, capito) are HOMOGRAPHS of some
+    obscure verb's finite cell (vistare, dettare, datare, capitare), so the
+    finite tense/person rule grabbed a real gender-agreement slip and called it
+    'person'. Knowing want is a participle routes it to agreement instead.
+    """
+    parts: set[str] = set()
+    for r in conn.execute(
+        "SELECT DISTINCT participle FROM verb "
+        "WHERE participle IS NOT NULL AND participle != ''"
+    ):
+        p = r["participle"].lower()
+        parts.add(p)
+        if p and p[-1] in PART_ENDINGS:
+            stem = p[:-1]
+            parts.update(stem + e for e in PART_ENDINGS)
+    return parts
+
+
 _conn = db.connect_content()
 FORMS: dict[str, list[tuple]] = _load_forms(_conn)
 ESSERE: set[str] = _load_aux(_conn, "essere")
 AVERE: set[str] = _load_aux(_conn, "avere")
-
-# Participle / adjective agreement endings. The four gender-number vowels.
-PART_ENDINGS = ("o", "a", "i", "e")
+PARTICIPLES: set[str] = _load_participles(_conn)
 
 # Enclitic object/reflexive pronouns, longest first so stripping is greedy.
 # Combined forms (glielo, melo, ...) precede the simple ones.
@@ -117,11 +143,26 @@ def diagnose_token(got: str, want: str, content_conn: sqlite3.Connection):
         if gf != wf:
             return ("auxiliary", f"used {gf} ({g}), needs {wf} ({w})")
 
-    # 2. TENSE / PERSON -- BEFORE agreement. Both are finite cells (in verb_form)
-    #    of the same lemma. parli/parlo share a stem and differ by a final vowel,
-    #    so the agreement heuristic below would grab them; but they are two finite
-    #    cells, a person error, not participle agreement. Participles are NOT in
-    #    verb_form, so real agreement pairs fall through to rule 4.
+    # 1b. PARTICIPLE AGREEMENT -- before the finite-cell rule, but ONLY when the
+    #     target token is a known participle. Most common participles (visto,
+    #     detto, dato, capito) are homographs of an obscure verb's finite cell,
+    #     so rule 2 below would mislabel a real gender/number slip as 'person'
+    #     (measured 19.5% of the deck's participles). Guarded by w-is-a-participle
+    #     so parlo/parli (NOT participles) still fall through to the person rule.
+    if (
+        w in PARTICIPLES
+        and len(g) == len(w)
+        and g[:-1] == w[:-1]
+        and g[-1] in PART_ENDINGS
+        and w[-1] in PART_ENDINGS
+    ):
+        return ("agreement", f"{g} -> {w} (gender/number ending)")
+
+    # 2. TENSE / PERSON -- BEFORE the general agreement heuristic. Both are finite
+    #    cells (in verb_form) of the same lemma. parli/parlo share a stem and
+    #    differ by a final vowel, so the agreement heuristic below would grab
+    #    them; but they are two finite cells, a person error. Real participle
+    #    pairs were already caught in 1b above.
     gcells = FORMS.get(g, [])
     wcells = FORMS.get(w, [])
     wl = {c[0] for c in wcells}

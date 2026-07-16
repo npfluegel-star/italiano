@@ -360,3 +360,52 @@ class TestMutations:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v", "--tb=short"]))
+
+
+class TestParticipleHomographsAreAgreementNotPerson:
+    """The FATAL the audit found: the most common past participles (visto, detto,
+    dato, capito, preso) are HOMOGRAPHS of an obscure verb's finite cell
+    (vistare, dettare, datare, capitare, presare), so the finite tense/person
+    rule grabbed a real gender/number slip and called it 'person' -- which
+    remediation discards. Measured 19.5% of the deck's participles before the
+    fix. The PARTICIPLES guard (rule 1b) routes them to agreement.
+    """
+
+    HOMOGRAPHS = ["visto", "detto", "dato", "capito", "preso", "fatto", "messo"]
+
+    def test_homograph_participles_classify_as_agreement(self, conn):
+        for p in self.HOMOGRAPHS:
+            got = p[:-1] + "a"   # masculine -> feminine flip = agreement error
+            d = diagnose_token(got, p, conn)
+            assert d and d[0] == "agreement", \
+                f"{got}/{p} should be agreement, got {d[0] if d else None}"
+
+    def test_non_participle_conjugation_pairs_still_person(self, conn):
+        # The guard must be tight: parlo/parli are NOT participles, so they must
+        # still be a person error, not agreement (the original KEY GOTCHA).
+        for got, want in [("parli", "parlo"), ("mangi", "mangio"), ("dormi", "dormo")]:
+            d = diagnose_token(got, want, conn)
+            assert d and d[0] == "person", \
+                f"{got}/{want} must stay person, got {d[0] if d else None}"
+
+    def test_the_fix_needs_the_participle_set(self, conn, monkeypatch):
+        # Mutation: empty PARTICIPLES -> the homograph falls to the finite rule
+        # and is mislabeled person again.
+        assert diagnose_token("vista", "visto", conn)[0] == "agreement"  # baseline
+        monkeypatch.setattr(diagnose, "PARTICIPLES", set())
+        assert diagnose_token("vista", "visto", conn)[0] == "person"     # bug returns
+
+    def test_agreement_rate_at_scale(self, conn):
+        # Every deck participle, feminine-flipped, must classify as agreement.
+        parts = [r["participle"].lower() for r in conn.execute(
+            "SELECT DISTINCT participle FROM verb WHERE participle LIKE '%o'")]
+        n = ok = 0
+        for p in parts:
+            got = p[:-1] + "a"
+            if got == p:
+                continue
+            n += 1
+            d = diagnose_token(got, p, conn)
+            if d and d[0] == "agreement":
+                ok += 1
+        assert n > 1000 and ok / n >= 0.99, f"only {ok}/{n} participles classified agreement"
