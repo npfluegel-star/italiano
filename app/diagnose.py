@@ -19,6 +19,22 @@ verb.participle), so they correctly fall through to the agreement rule. That
 ordering is load-bearing; the mutation tests in test_diagnosis.py prove it.
 
 Read-only on content.db. Never touches progress.db.
+
+KNOWN LIMITATIONS (measured by the audit; all degrade gracefully -- a wrong or
+coarse label, never a crash, and remediation only auto-acts on auxiliary +
+agreement which are the solid classes):
+  * ELISION (~6.8% of deck sentences): normalize() strips apostrophes, so an
+    answer that elides differently from the target (`lo ho` vs `l'ho`) mismatches
+    the token count and falls back to the non-actionable `word_count` rather than
+    naming the clitic/elision. Honest fallback, not a wrong label.
+  * LEXEME MINIMAL PAIRS (porto/porta, torto/torta): a wrong noun that differs
+    only by its final vowel can be grabbed by the agreement/person rules instead
+    of `lexeme`. The grader still marks it wrong; only the CLASS is coarse.
+  * MOOD is never a class: a subjunctive-vs-indicative miss scatters into
+    person/lexeme. Low frequency at this level.
+  * BOTH-AUX verbs: the auxiliary rule fires even when both essere and avere are
+    grammatical (transitivity-dependent); the detail is phrased factually so it
+    never teaches a false "needs X" (see rule 1).
 """
 
 from __future__ import annotations
@@ -136,12 +152,16 @@ def diagnose_token(got: str, want: str, content_conn: sqlite3.Connection):
     if g == w:
         return None
 
-    # 1. AUXILIARY: both are auxiliary forms, but from different families.
+    # 1. AUXILIARY: both are auxiliary forms, but from different families. The
+    #    detail is phrased factually ("where this sentence takes X"), NOT as a
+    #    grammar verdict ("needs X") -- ~634 verbs take BOTH auxiliaries depending
+    #    on transitivity (è salito / ha salito are both correct), and this per-
+    #    token rule can't see the verb, so it must not teach that one is required.
     if (g in ESSERE | AVERE) and (w in ESSERE | AVERE):
         gf = "essere" if g in ESSERE else "avere"
         wf = "essere" if w in ESSERE else "avere"
         if gf != wf:
-            return ("auxiliary", f"used {gf} ({g}), needs {wf} ({w})")
+            return ("auxiliary", f"used {gf} ({g}) where this sentence takes {wf} ({w})")
 
     # 1b. PARTICIPLE AGREEMENT -- before the finite-cell rule, but ONLY when the
     #     target token is a known participle. Most common participles (visto,
