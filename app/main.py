@@ -13,7 +13,7 @@ import random
 import re
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
@@ -23,7 +23,7 @@ import db
 import milan_set
 import onramp
 import scheduler as scheduler_mod
-from grading import Verdict, grade, grade_sentence
+from grading import Verdict, grade, grade_sentence, normalize
 from scheduler import (
     MATURE_STABILITY_DAYS,
     card_to_row,
@@ -913,8 +913,36 @@ def _conj_label(item_key: str) -> str:
     return f"{mood} {tense}"
 
 
+def _diagnose_review(review_id: int, answer: str, target: str) -> None:
+    """Off the hot path: classify WHY a sentence answer was wrong, one row per
+    bad token. Best-effort by design -- diagnosis is the raw material for later
+    remediation, never a gate on the study loop, so any failure is swallowed
+    rather than allowed to surface. Fresh connections: this runs in a background
+    thread after the response has already gone out.
+
+    Import-time diagnose.py builds a morphology index off content.db; we call it
+    with a short-lived content connection and write to a short-lived progress
+    connection so we never touch the request's shared handles from this thread.
+    """
+    import diagnose
+    try:
+        c = db.connect_content()
+        rows = diagnose.diagnose_sentence(answer, target, c)
+        if not rows:
+            return
+        p = db.connect_progress()
+        p.executemany(
+            "INSERT INTO diagnosis (review_id, class, detail, token_pos) "
+            "VALUES (?,?,?,?)",
+            [(review_id, d["cls"], d.get("detail"), d.get("token_pos")) for d in rows],
+        )
+        p.commit()
+    except Exception:
+        return
+
+
 @app.post("/api/answer")
-def api_answer(a: Answer):
+def api_answer(a: Answer, bg: BackgroundTasks):
     p, c = progress(), content()
     card_row = p.execute("SELECT * FROM card WHERE id=?", (a.card_id,)).fetchone()
     if not card_row:
@@ -971,12 +999,20 @@ def api_answer(a: Answer):
         (vals["state"], vals["step"], vals["stability"], vals["difficulty"],
          vals["due"], vals["last_review"], a.card_id),
     )
-    p.execute(
+    cur = p.execute(
         "INSERT INTO review (card_id, rating, verdict, answer, duration_ms, used_wordbank, "
         "stability_after, card_before_json) VALUES (?,?,?,?,?,?,?,?)",
         (a.card_id, int(rating), res.verdict.value, a.answer, a.duration_ms,
          int(a.used_hint), vals["stability"], before),
     )
+    # Diagnose WHY a wrong SENTENCE answer failed, off the hot path. Only
+    # sentences (word cards are already a clean wrong_word/typo), only failures,
+    # and only when the box wasn't empty. The response is unaffected -- the
+    # grade/rating are already decided; this just records the error class for
+    # later remediation.
+    if (card_row["card_type"] == "produce_sentence" and not res.passed
+            and normalize(a.answer)):
+        bg.add_task(_diagnose_review, cur.lastrowid, a.answer, target)
     # Only WORDS count against the word budget.
     #
     # This counted every new card, so the 50/day ceiling was 50 CARDS: ~12 went

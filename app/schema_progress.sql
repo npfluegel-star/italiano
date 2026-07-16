@@ -118,6 +118,22 @@ CREATE TABLE IF NOT EXISTS milan_result (
     duration_ms  INTEGER
 );
 
+-- WHY a sentence answer was wrong. One row per bad token, written asynchronously
+-- off the hot path (diagnose.py, deterministic lookup, no LLM). class is one of
+-- auxiliary|agreement|tense|person|lexeme|clitic|word_count|other. Keyed on the
+-- review it explains -- this is the raw material a later pass mines per error
+-- class to drive targeted remediation.
+CREATE TABLE IF NOT EXISTS diagnosis (
+    id         INTEGER PRIMARY KEY,
+    review_id  INTEGER NOT NULL REFERENCES review(id) ON DELETE CASCADE,
+    class      TEXT NOT NULL,
+    detail     TEXT,
+    token_pos  INTEGER,
+    method     TEXT NOT NULL DEFAULT 'deterministic'
+);
+CREATE INDEX IF NOT EXISTS idx_diagnosis_review ON diagnosis(review_id);
+CREATE INDEX IF NOT EXISTS idx_diagnosis_class  ON diagnosis(class);
+
 -- The learn on-ramp. A new word walks Meet -> Recognize -> Assemble -> Produce
 -- once, then enters the SRS at production. Without this, first exposure to a
 -- word is a test you fail -- fine for the testing effect, brutal on day one

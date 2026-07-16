@@ -92,6 +92,19 @@ _MIGRATIONS = [
      "  clean INTEGER NOT NULL,"
      "  duration_ms INTEGER"
      ")"),
+    # Error diagnosis: WHY a sentence answer was wrong, one row per bad token,
+    # written asynchronously off the hot path (diagnose.py, no LLM). Keyed on
+    # the review it explains, so the raw material for targeted remediation can
+    # be mined per error class. Same sentinel-column migration shape.
+    ("review_id", "diagnosis",
+     "CREATE TABLE diagnosis ("
+     "  id INTEGER PRIMARY KEY,"
+     "  review_id INTEGER NOT NULL REFERENCES review(id) ON DELETE CASCADE,"
+     "  class TEXT NOT NULL,"
+     "  detail TEXT,"
+     "  token_pos INTEGER,"
+     "  method TEXT NOT NULL DEFAULT 'deterministic'"
+     ")"),
 ]
 
 
