@@ -280,35 +280,35 @@ def test_productive_is_subset_of_shown_and_words_shown_monotonic():
 
 # ---------------------------------------------------------------------------
 # Reconciliation against MEASURED reality at the current config
-# (DESIRED_RETENTION 0.93, maturity-gated fast path, NO daily review cap).
+# (DESIRED_RETENTION 0.90 = measured optimum, maturity-gated fast path, NO cap).
 # ---------------------------------------------------------------------------
 def test_day48_productive_at_current_config():
     """Productive words by day 48, pinned to what the sim MEASURES now.
 
-    At a 0.75 pass rate, seed 0: ~1,110. (A stronger learner reaches much more --
-    ~1,640 at 0.82 -- because the retention throttle only opens the ceiling once
+    At a 0.75 pass rate, seed 0: ~1,210. (A stronger learner reaches much more --
+    ~1,690 at 0.82 -- because the retention throttle only opens the ceiling once
     mature reviews are actually holding.) Pins the measured envelope, not any
     older documented claim, which predates the cadence change.
     """
     weak = sim.simulate(days=48, pass_prob=0.75, fast_prob=0.5, seed=0).trajectory[-1]["productive"]
-    assert 1000 <= weak <= 1230, weak
+    assert 1100 <= weak <= 1320, weak
     strong = sim.simulate(days=48, pass_prob=0.82, fast_prob=0.5, seed=0).trajectory[-1]["productive"]
-    assert strong > weak and strong >= 1500, strong
+    assert strong > weak and strong >= 1550, strong
 
 
-def test_steady_state_review_load_rises_with_the_tighter_cadence():
-    """The measured COST of removing the cap + tightening to 0.93: steady-state
-    load now sits well above the old 500 that used to bind.
+def test_steady_state_review_load_is_uncapped():
+    """The measured COST of removing the cap: steady-state load sits above the old
+    500 that used to bind, and rolls forward uncapped.
 
-    At the adherent regime (pass 0.85, ~50 new/day) the median is ~720/day and
-    the max ~870 -- both above the old 500 cap. This is the load Nick accepted
-    when he chose to remove the cap ('the days I'll go over that cap'). A weaker
-    learner churns even harder (more Again -> more relearns), so the load is
-    higher still. We pin that the load is real and uncapped, not tuned away.
+    At the adherent regime (pass 0.85, ~50 new/day) the median is ~545/day and the
+    max ~655 -- above the old 500 cap. This is the load Nick accepted when he chose
+    to remove the cap ('the days I'll go over that cap'). A weaker learner churns
+    harder (more Again -> more relearns), so the load runs higher still (~820 median
+    at 0.75). We pin that the load is real and uncapped, not tuned away.
     """
     ss = sim.steady_state_reviews(sim.simulate(days=48, pass_prob=0.85,
                                                fast_prob=0.5, seed=0))
-    assert 600 <= ss["median"] <= 850, ss
+    assert 450 <= ss["median"] <= 700, ss
     assert ss["median"] < ss["p90"] <= ss["max"]
     assert ss["max"] > 500, "with no cap, a heavy day genuinely exceeds the old 500"
 
@@ -319,7 +319,7 @@ def test_legacy_word_budget_regression():
     than the current word-only gate) is the load-bearing claim; absolutes track
     the current config.
 
-    Measured at 75% pass, seed 0: legacy productive ~680 vs fixed ~1,110.
+    Measured at 75% pass, seed 0: legacy productive ~890 vs fixed ~1,210.
     """
     learner_kw = dict(pass_prob=0.75, fast_prob=0.5, seed=0)
     legacy = sim.Simulator(days=48, learner=sim.Learner(**learner_kw),
@@ -330,7 +330,7 @@ def test_legacy_word_budget_regression():
     lg, fx = legacy.trajectory[-1], fixed.trajectory[-1]
     assert lg["words_shown"] < fx["words_shown"], (lg["words_shown"], fx["words_shown"])
     assert lg["productive"] < fx["productive"], (lg["productive"], fx["productive"])
-    assert 550 <= lg["productive"] <= 850, lg["productive"]
+    assert 750 <= lg["productive"] <= 1000, lg["productive"]
 
 
 def test_presente_cells_keep_growing_past_day_14():
@@ -359,7 +359,7 @@ def test_presente_cells_keep_growing_past_day_14():
 # 'mastery' and a competent learner unlocked tenses on day 2 -- collapsing the
 # progressive ladder. The fix adds a maturity filter (mirroring measured_retention):
 # a tense only unlocks early on GENUINELY RETAINED cells (mature going in). Under
-# the tighter cadence (0.93) a strong learner reaches that genuine mastery around
+# the tighter cadence a strong learner reaches that genuine mastery around
 # day 9 and legitimately earns the early unlock -- which is exactly what the gate
 # is FOR. This test pins that the unlock is backed by real mature evidence, not
 # fresh cells, and that the ladder doesn't collapse wholesale.

@@ -16,7 +16,7 @@ MATURE_STABILITY_DAYS = 7.0   # what counts as "known" for both stats and thrott
 
 # There is no daily review cap. An earlier design hard-stopped the day at 500
 # reviews (REVIEW_BUDGET_PER_DAY) to keep a missed day from costing double -- but
-# at the tighter cadence (DESIRED_RETENTION 0.93 + the maturity-gated fast path)
+# at the tighter cadence (the maturity-gated fast path + DESIRED_RETENTION)
 # the steady-state load sits ABOVE 500, so the cap bound every day, and its
 # backlog throttle then choked new-word intake permanently. Nick's call: no cap.
 # On a heavy day he'd rather clear the whole queue, and overdue reviews just come
@@ -112,11 +112,16 @@ def agree_gender(form: str, gender: str) -> str:
         return form                      # nothing to agree (shouldn't happen)
     return f"{head} {last}" if head else last
 
-# The scheduler's interval target. Raised 0.90 -> 0.93 so words cycle sooner --
-# a production trainer wants more passes, not longer gaps. Measured Good cadence:
-# 0h -> 1d -> 5d -> 19d (was 2d -> 9d -> 44d). This is ONLY the interval target;
-# RETENTION_TARGET (0.85 throttle) and UNLOCK_RETENTION (0.90 ladder) are separate.
-DESIRED_RETENTION = 0.93
+# The scheduler's interval target, set to the measured optimum for his current
+# pass rate. The maturity-gated fast path is what actually kills the rocket; the
+# interval target then trades word-count against daily load. Measured in sim.py at
+# his ~78% pass rate: 0.90 is Pareto-best -- MORE words (~1,340) at LESS load
+# (~620/day) than 0.93 (~1,270 words, ~965/day). The optimum SHIFTS as his pass
+# rate rises (a stronger learner can afford higher retention for more reps), so
+# re-measure and re-set this as the data grows -- don't leave it frozen at 0.90.
+# This is ONLY the interval target; RETENTION_TARGET (0.85 throttle) and
+# UNLOCK_RETENTION (0.90 ladder) are separate.
+DESIRED_RETENTION = 0.90
 
 # The tense ladder. Nick knows only the presente today and wants the rest "over
 # time", so tenses unlock progressively rather than landing all at once.

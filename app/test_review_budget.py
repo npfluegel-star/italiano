@@ -4,9 +4,9 @@ daily review cap.
 The earlier design (see git history) hard-capped the day at 500 reviews and cut
 new-word intake to the floor whenever the due pile exceeded that cap
 ("backlogged"). That made sense while 500 sat above the steady-state load. It
-stopped making sense at the tighter cadence (DESIRED_RETENTION 0.93 + the
-maturity-gated fast path): the steady-state load now sits ABOVE 500, so the cap
-bound every day and the backlog gate then choked vocabulary permanently.
+stopped making sense at the tighter cadence (the maturity-gated fast path +
+DESIRED_RETENTION): the steady-state load now sits ABOVE 500, so the cap bound
+every day and the backlog gate then choked vocabulary permanently.
 
 Nick's call: remove the cap. On a heavy day he clears the whole queue; overdue
 reviews just come back due. The honest "am I falling behind" signal is

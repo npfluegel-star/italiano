@@ -24,7 +24,7 @@ DISCIPLINE (this project's failure mode is SILENT bugs -- green code that's wron
     * Randomness is seeded; runs are reproducible.
 
 WHAT IS REAL vs REPLICATED
-    REAL   (imported + called):  fsrs.Scheduler(desired_retention=0.93) via
+    REAL   (imported + called):  fsrs.Scheduler(desired_retention=0.90) via
            scheduler.scheduler(); scheduler.rating_for(verdict, fast=..., mature=...);
            every constant (MAX_NEW_PER_DAY, BLOCK_SIZE, MATURE_STABILITY_DAYS,
            RETENTION_TARGET, MIN_NEW_PER_DAY, TENSE_LADDER, UNLOCK_RETENTION,
