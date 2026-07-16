@@ -1,0 +1,26 @@
+# Databases. content.db is 177MB and rebuildable/shippable; progress.db is
+# personal SRS state. Neither belongs in git.
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.db.gz
+data/backups/
+
+# Non-relocatable (absolute shebangs, single-arch). install.sh rebuilds it.
+app/.venv/
+
+# Pipeline inputs and intermediates.
+pipeline/raw/
+pipeline/build/
+
+# cub job state -- appears at more than one depth (pipeline/.cub,
+# pipeline/src/.cub), so match by name, not path.
+.cub/
+
+# Shippable artifacts.
+dist/
+
+# Python.
+__pycache__/
+*.pyc
+.pytest_cache/

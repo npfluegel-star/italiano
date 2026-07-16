@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessico — block end (runway)</title>
+<style>
+
+/* ================================================================
+   LESSICO — session end · THE RUNWAY
+   Same Olivetti desk instrument as drill.html. Same law:
+     · anything MEASURED lives in a recessed, emissive display
+     · anything you TOUCH sits on the matte chassis
+   The signal amber only marks a measured value or the thing the
+   machine is pointing at. Milan is a measured value: it is a date.
+   ================================================================ */
+
+:root{
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Berkeley Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --grot: "Helvetica Neue", HelveticaNeue, Helvetica, "Arial Nova", Arial, sans-serif;
+
+  --well:      #1E2219;
+  --well-ink:  #CBD1BB;
+  --well-dim:  #79806B;
+  --well-rule: rgba(203,209,187,.16);
+  --signal-em: #EDAF45;
+  --zone:      rgba(237,175,69,.13);
+
+  --room:      #A7A69D;
+  --chassis:   #D4D3CB;
+  --raise:     #E1E0D9;
+  --sink:      #C6C5BC;
+  --ink:       #191B16;
+  --ink-2:     #5D6057;
+  --ink-3:     #8B8E83;
+  --rule:      rgba(25,27,22,.26);
+  --rule-soft: rgba(25,27,22,.12);
+  --signal:    #8A5400;
+  --signal-fill:#C98D14;
+  --bevel-hi:  rgba(255,255,255,.7);
+  --bevel-lo:  rgba(25,27,22,.24);
+  --cast:      0 1px 2px rgba(0,0,0,.2), 0 14px 30px -16px rgba(0,0,0,.5);
+}
+:root[data-theme="dark"]{
+  --well:      #0A0C06;
+  --well-rule: rgba(203,209,187,.14);
+  --room:      #0C0D0B;
+  --chassis:   #202320;
+  --raise:     #2B2E29;
+  --sink:      #191B17;
+  --ink:       #E4E5DC;
+  --ink-2:     #8E9186;
+  --ink-3:     #6B6E64;
+  --rule:      rgba(228,229,220,.2);
+  --rule-soft: rgba(228,229,220,.1);
+  --signal:    #E6A73E;
+  --signal-fill:#D89B31;
+  --bevel-hi:  rgba(255,255,255,.06);
+  --bevel-lo:  rgba(0,0,0,.6);
+  --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --well:      #0A0C06;
+    --well-rule: rgba(203,209,187,.14);
+    --room:      #0C0D0B;
+    --chassis:   #202320;
+    --raise:     #2B2E29;
+    --sink:      #191B17;
+    --ink:       #E4E5DC;
+    --ink-2:     #8E9186;
+    --ink-3:     #6B6E64;
+    --rule:      rgba(228,229,220,.2);
+    --rule-soft: rgba(228,229,220,.1);
+    --signal:    #E6A73E;
+    --signal-fill:#D89B31;
+    --bevel-hi:  rgba(255,255,255,.06);
+    --bevel-lo:  rgba(0,0,0,.6);
+    --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--room);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  padding:30px 20px 52px;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+
+.leg{
+  font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:500;
+}
+
+.panel{
+  width:100%;max-width:880px;
+  background:var(--chassis);
+  border-radius:3px;
+  border:1px solid var(--rule);
+  box-shadow:inset 0 1px 0 var(--bevel-hi), inset 0 -1px 0 var(--bevel-lo), var(--cast);
+  position:relative;
+}
+
+.rail{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 14px;border-bottom:1px solid var(--rule);
+}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-family:var(--grot);font-weight:700;font-size:12.5px;letter-spacing:.06em;color:var(--ink)}
+.mark .leg{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.toggle{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden;flex:none}
+.toggle button{
+  font:inherit;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  padding:4px 8px;background:transparent;color:var(--ink-3);border:0;cursor:pointer;
+}
+.toggle button + button{border-left:1px solid var(--rule)}
+.toggle button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+
+/* ---------------- the display well ---------------- */
+.well{
+  background:var(--well);
+  color:var(--well-ink);
+  border-radius:2px;
+  box-shadow:
+    inset 0 2px 6px -1px rgba(0,0,0,.75),
+    inset 0 0 0 1px rgba(0,0,0,.5),
+    0 1px 0 var(--bevel-hi);
+}
+.well .leg{color:var(--well-dim)}
+
+.readout{
+  margin:12px;
+  display:grid;
+  grid-template-columns:1.1fr 1.05fr 1.5fr .8fr 1.1fr;
+}
+.cell{padding:11px 14px 10px;border-right:1px solid var(--well-rule);min-width:0}
+.cell:last-child{border-right:0}
+.val{
+  font-variant-numeric:tabular-nums;
+  font-size:28px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-top:4px;
+}
+.val small{font-size:14px;font-weight:400;opacity:.45;letter-spacing:0}
+.foot{
+  font-size:9px;letter-spacing:.05em;color:var(--well-dim);margin-top:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cell.key .val{color:var(--signal-em)}
+.cell.key .foot{color:var(--signal-em);opacity:.62}
+
+/* 20 graduations = the 20 cards in the block. A TALLY, not a timeline:
+   the groups are spaced so it doesn't read as the order they arrived in. */
+.ticks{display:flex;gap:1.5px;margin-top:7px;height:9px;align-items:flex-end}
+/* The three misses stay legible. At the drill's dim 3px/.2 they all but vanish,
+   which quietly under-reports them -- and a screen that hides your misses is
+   scoring you, not measuring you. Short and dim says "not yet"; invisible lies. */
+.ticks i{flex:1;height:4px;background:var(--well-ink);opacity:.3;border-radius:.5px}
+.ticks i.ok{height:9px;opacity:.75}
+.ticks i.typo{height:9px;opacity:.85;background:var(--signal-em)}
+.ticks i.gap{margin-left:5px}
+
+/* ---------------- chassis body ---------------- */
+.body{padding:18px 14px 16px;position:relative}
+
+.tagrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chip{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;
+  padding:3px 7px;border:1px solid var(--signal);color:var(--signal);border-radius:2px;
+}
+.chip.mute{border-color:var(--rule);color:var(--ink-3);font-weight:500}
+.rank{margin-left:auto;color:var(--ink-3);font-size:9.5px;letter-spacing:.12em}
+
+.gloss{
+  font-family:var(--grot);font-weight:300;font-size:56px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);
+}
+/* the app's own done-screen scale: .done .gloss{font-size:40px} */
+.gloss.done-h{font-size:40px}
+.sub{margin-top:8px;color:var(--ink-2);font-size:11.5px}
+.sub em{font-style:normal;color:var(--ink-3);padding:0 3px}
+
+/* ---------------- the runway (a measurement -> it lives in a well) ------- */
+.runway{margin:16px 0 0;padding:11px 13px 10px}
+.scale-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.scale-head .now{margin-left:auto;color:var(--well-dim);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.scale-head .now b{color:var(--well-ink);font-weight:600}
+.runway svg{display:block;width:100%;height:auto;overflow:visible}
+
+.s-axis,.s-tick{stroke:var(--well-ink);opacity:.42;stroke-width:1}
+.s-tick.maj{opacity:.62}
+.s-grid{stroke:var(--well-ink);opacity:.13;stroke-width:1}
+.s-lab{fill:var(--well-dim);font-family:var(--mono);font-size:8px;letter-spacing:.12em}
+.s-unit{fill:var(--well-dim);font-family:var(--mono);font-size:7.5px;letter-spacing:.14em;opacity:.8}
+
+/* The band is MODELLED, so it is hatched. The needle is MEASURED, so it is
+   solid. That is the whole legend, and it is the app's law drawn twice:
+   the machine never renders a guess in the same ink as a fact. A solid fill
+   here would read as a promise no matter what the caption underneath said. */
+.s-hatch{stroke:var(--signal-em);stroke-width:1;opacity:.3}
+.s-band{fill:url(#hatch)}
+.s-band-bg{fill:var(--zone);opacity:.5}
+.s-edge{stroke:var(--signal-em);opacity:.4;stroke-width:1;fill:none}
+
+/* the departure is a hard date, so its line is solid, not dashed */
+.s-dep{stroke:var(--signal-em);stroke-width:1}
+.s-plate{fill:var(--signal-em)}
+.s-plate-ink{fill:#16180E;font-family:var(--mono);font-weight:600;font-size:9px;letter-spacing:.14em}
+.s-dest{fill:var(--signal-em);font-family:var(--mono);font-size:8px;letter-spacing:.12em}
+.s-dest.d2{fill:var(--well-dim);font-size:7.5px}
+
+.s-needle{fill:var(--well-ink)}
+.s-needle-lab{fill:var(--well-ink);font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.02em}
+
+.caption{
+  margin-top:9px;padding-top:8px;border-top:1px solid var(--well-rule);
+  color:var(--well-dim);font-size:9.5px;line-height:1.6;letter-spacing:.02em;
+}
+.caption b{color:var(--well-ink);font-weight:500}
+
+/* the six words that crossed: the first real marks on the runway */
+.crossed{margin-top:9px;padding-top:9px;border-top:1px solid var(--well-rule)}
+.crossed-list{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:7px}
+.crossed-list div{display:flex;align-items:baseline;gap:7px}
+.crossed-list b{font-family:var(--grot);font-weight:300;font-size:19px;letter-spacing:-.02em;color:var(--well-ink)}
+.crossed-list span{font-size:9.5px;color:var(--well-dim);letter-spacing:.02em}
+
+/* ---------------- controls ---------------- */
+.controls{margin-top:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.act{display:flex;gap:8px;margin-left:auto}
+.btn{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.17em;text-transform:uppercase;
+  font-weight:600;padding:9px 18px;border-radius:2px;cursor:pointer;
+  border:1px solid var(--rule);background:var(--raise);color:var(--ink-2);
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.btn.go{
+  background:var(--signal-fill);border-color:rgba(0,0,0,.3);color:#16180E;
+  box-shadow:0 1px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.34);
+}
+.btn:active{transform:translateY(1px)}
+.kbd{opacity:.5;margin-left:7px;letter-spacing:0}
+.permit{color:var(--ink-2);font-size:11.5px;max-width:420px}
+
+.plate{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:7px 14px;border-top:1px solid var(--rule)}
+
+@media (max-width:680px){
+  body{padding:16px 10px 36px}
+  .readout{grid-template-columns:1fr 1fr}
+  .cell{border-bottom:1px solid var(--well-rule)}
+  .cell:nth-child(2n){border-right:0}
+  .cell:last-child{grid-column:1 / -1;border-bottom:0}
+  .gloss{font-size:40px}
+  .act{margin-left:0;width:100%}
+  .btn{flex:1}
+}
+</style>
+</head>
+<body>
+
+<section class="panel">
+  <div class="rail">
+    <div class="mark">
+      <b>LESSICO</b>
+      <span class="leg">EN &#9656; IT &middot; production drill</span>
+    </div>
+    <div class="toggle">
+      <button type="button" data-set="light" aria-pressed="false">Light</button>
+      <button type="button" data-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+
+  <!-- every measurement lives in the emissive well; nothing else does -->
+  <div class="well readout">
+    <div class="cell key">
+      <div class="leg">To Milano</div>
+      <div class="val">48<small>d</small></div>
+      <div class="foot">01 Sep 2026</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Can produce</div>
+      <div class="val">6</div>
+      <div class="foot">stability &ge; 7d &middot; was 0</div>
+    </div>
+    <div class="cell">
+      <div class="leg">This block</div>
+      <div class="val">20</div>
+      <div class="ticks" id="blockticks"></div>
+      <div class="foot">14 right &middot; 3 typo &middot; 3 not yet</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Session</div>
+      <div class="val">9<small>min</small></div>
+      <div class="foot">&nbsp;</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Due later today</div>
+      <div class="val">34</div>
+      <div class="foot">they keep</div>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="tagrow">
+      <span class="chip">Block complete</span>
+      <span class="chip mute">20 cards &middot; 9 min</span>
+    </div>
+
+    <div class="gloss done-h">Fatto.</div>
+    <div class="sub">Six words crossed into <em>can produce</em> &mdash; the first solid mark on the runway.</div>
+
+    <!-- ============ THE RUNWAY ============ -->
+    <div class="well runway">
+      <div class="scale-head">
+        <span class="leg">Runway &middot; words you can produce</span>
+        <span class="now"><b>6</b> of <b>2,524</b> indexed</span>
+      </div>
+
+      <svg viewBox="0 0 760 158" aria-label="Words you can produce, today to 01 September">
+        <defs>
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"
+                   patternTransform="rotate(45)">
+            <line class="s-hatch" x1="0" y1="0" x2="0" y2="7"/>
+          </pattern>
+        </defs>
+
+        <!-- y gridlines, behind everything -->
+        <line class="s-grid" x1="52" y1="34.3" x2="628" y2="34.3"/>
+        <line class="s-grid" x1="52" y1="64.9" x2="628" y2="64.9"/>
+        <line class="s-grid" x1="52" y1="95.4" x2="628" y2="95.4"/>
+        <text class="s-lab" x="44" y="37.3" text-anchor="end">1,500</text>
+        <text class="s-lab" x="44" y="67.9" text-anchor="end">1,000</text>
+        <text class="s-lab" x="44" y="98.4" text-anchor="end">500</text>
+        <text class="s-unit" x="44" y="20" text-anchor="end">WORDS</text>
+
+        <!-- the modelled band: 30-50 new words a day, skipped days priced in.
+             Hatched, never filled: it is arithmetic, not a measurement. -->
+        <path class="s-band-bg" d="M52,125.6 L124,125.6 L628,22.1 L628,61.8 L148,125.6 Z"/>
+        <path class="s-band"    d="M52,125.6 L124,125.6 L628,22.1 L628,61.8 L148,125.6 Z"/>
+        <path class="s-edge" d="M124,125.6 L628,22.1"/>
+        <path class="s-edge" d="M148,125.6 L628,61.8"/>
+
+        <!-- x axis: one graduation per day between here and the plane -->
+        <line class="s-axis" x1="52" y1="126" x2="628" y2="126"/>
+        <g id="daycomb"></g>
+        <text class="s-lab" x="136" y="141" text-anchor="middle">22 JUL</text>
+        <text class="s-lab" x="220" y="141" text-anchor="middle">29 JUL</text>
+        <text class="s-lab" x="304" y="141" text-anchor="middle">5 AUG</text>
+        <text class="s-lab" x="388" y="141" text-anchor="middle">12 AUG</text>
+        <text class="s-lab" x="472" y="141" text-anchor="middle">19 AUG</text>
+        <text class="s-lab" x="556" y="141" text-anchor="middle">26 AUG</text>
+
+        <!-- The destination. The only filled amber on the runway, because it is
+             the one thing on this screen that is not up for negotiation.
+             Deliberately hung at the CENTRE of the band's mouth (y 22->62), not
+             at its optimistic tip: Milan is where every version of this arrives,
+             not a target you only reach on the best-case edge. -->
+        <line class="s-dep" x1="628" y1="12" x2="628" y2="132"/>
+        <rect class="s-plate" x="628" y="34" width="60" height="16"/>
+        <text class="s-plate-ink" x="634" y="45.5">MILANO</text>
+        <text class="s-dest" x="628" y="61">01 SEP 2026</text>
+
+        <!-- today: the measured point. Solid, because it happened. -->
+        <polygon class="s-needle" points="47,116.6 57,116.6 52,123.6"/>
+        <text class="s-needle-lab" x="52" y="112" text-anchor="middle">6</text>
+        <text class="s-lab" x="52" y="141" text-anchor="middle">TODAY</text>
+      </svg>
+
+      <div class="caption">
+        <b>Hatched is modelled; solid is measured.</b> The band is 30&ndash;50 new words
+        a day with the days you skip already priced in &mdash; a pace, not a promise.
+        Miss a day and the band absorbs it.
+      </div>
+
+      <div class="crossed">
+        <span class="leg">Crossed 7d this block</span>
+        <div class="crossed-list">
+          <div><b>essere</b><span>to be</span></div>
+          <div><b>avere</b><span>to have</span></div>
+          <div><b>fare</b><span>to do, to make</span></div>
+          <div><b>potere</b><span>can, could</span></div>
+          <div><b>andare</b><span>to go</span></div>
+          <div><b>volere</b><span>to want</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="permit">
+        You can stop here. The 34 reviews keep &mdash; a day late costs hours of
+        stability, not the word.
+      </div>
+      <div class="act">
+        <button class="btn" type="button">Enough for today</button>
+        <button class="btn go" type="button">Another block<span class="kbd">&crarr;</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="plate">
+    <span class="leg">FSRS &middot; desired retention 0.90 &middot; accents forgiven, shown</span>
+    <span class="leg">Measured, not scored</span>
+  </div>
+</section>
+
+<script>
+/* ---- theme: explicit choice wins, else follow the room ---- */
+const saved = localStorage.getItem('lessico-theme');
+if (saved) document.documentElement.dataset.theme = saved;
+function syncToggle() {
+  const t = document.documentElement.dataset.theme;
+  document.querySelectorAll('.toggle button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.set === t)));
+}
+document.querySelectorAll('.toggle button').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.set;
+  localStorage.setItem('lessico-theme', b.dataset.set);
+  syncToggle();
+});
+syncToggle();
+
+/* ---- the block tally: 14 right, 3 forgiven typos, 3 not yet ---- */
+let t = '';
+for (let i = 0; i < 14; i++) t += '<i class="ok"></i>';
+for (let i = 0; i < 3; i++)  t += `<i class="typo${i === 0 ? ' gap' : ''}"></i>`;
+for (let i = 0; i < 3; i++)  t += `<i class="${i === 0 ? 'gap' : ''}"></i>`;
+document.getElementById('blockticks').innerHTML = t;
+
+/* ---- the day comb: 48 graduations, one per day to departure ---- */
+let c = '';
+for (let d = 0; d <= 48; d++) {
+  const x = 52 + 12 * d;
+  const maj = d % 7 === 0 && d > 0;
+  c += `<line class="s-tick${maj ? ' maj' : ''}" x1="${x}" y1="126" x2="${x}" y2="${maj ? 133 : 130}"/>`;
+}
+document.getElementById('daycomb').innerHTML = c;
+</script>
+</body>
+</html>

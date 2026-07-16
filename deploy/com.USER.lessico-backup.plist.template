@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  GENERATED FILE - do not edit the copy in ~/Library/LaunchAgents.
+  Edit deploy/com.USER.lessico-backup.plist.template and re-run ./install.sh.
+
+  Snapshot progress.db hourly. It is the ONLY irreplaceable thing here:
+  content.db can be re-copied from the shipped archive, progress.db cannot be
+  rebuilt at all. WAL protects it from crashes; nothing but a copy protects it
+  from a bad disk or a bad rm.
+
+  Hourly rather than daily because the cost is ~100KB and the thing being
+  protected is the whole point of the project. Pruned to 14 dailies.
+
+  Placeholders substituted by install.sh:
+    __LABEL__  launchd label, derived from $(whoami)
+    __REPO__   absolute path of the repo checkout
+    __HOME__   absolute path of $HOME
+
+  run now:  launchctl kickstart gui/$(id -u)/__LABEL__
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/app/.venv/bin/python</string>
+    <string>__REPO__/app/backup.py</string>
+    <string>--verify</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__REPO__/app</string>
+
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>ITALIANO_DATA</key>
+    <string>__REPO__/data</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Lessico/backup.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Lessico/backup.err.log</string>
+</dict>
+</plist>

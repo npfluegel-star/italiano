@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessico — block complete</title>
+<style>
+
+/* ================================================================
+   LESSICO — end of block
+   Direction: THE WORDS THEMSELVES.
+
+   The other end-screens report ON the block. This one hands over its
+   OUTPUT. The block's yield is not a number — it is six Italian words
+   and two sentences he can now say. So they are set as a specimen
+   page: large light grotesk, indexed, on hairlines, and the whole
+   readout is DEMOTED to a strip at the foot of the page.
+
+   The house law still holds, exactly:
+     · anything MEASURED is rendered in a recessed, emissive display
+     · anything you TOUCH sits on the matte chassis
+   The Italian is not a measurement — it is the thing you now own, and
+   you can touch it (click to hear it). So it sits on the chassis, big.
+   The amber only ever marks a measured value or the thing the machine
+   is pointing at: here it marks the word currently being SPOKEN.
+   ================================================================ */
+
+:root{
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Berkeley Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --grot: "Helvetica Neue", HelveticaNeue, Helvetica, "Arial Nova", Arial, sans-serif;
+
+  /* the display is a display: it barely moves between light and dark */
+  --well:      #1E2219;
+  --well-ink:  #CBD1BB;
+  --well-dim:  #79806B;
+  --well-rule: rgba(203,209,187,.16);
+  --signal-em: #EDAF45;          /* emitted */
+  --zone:      rgba(237,175,69,.13);
+
+  --room:      #A7A69D;
+  --chassis:   #D4D3CB;
+  --raise:     #E1E0D9;
+  --sink:      #C6C5BC;
+  --ink:       #191B16;
+  --ink-2:     #5D6057;
+  --ink-3:     #8B8E83;
+  --rule:      rgba(25,27,22,.26);
+  --rule-soft: rgba(25,27,22,.12);
+  --signal:    #8A5400;          /* printed, on chassis */
+  --signal-fill:#C98D14;
+  --bevel-hi:  rgba(255,255,255,.7);
+  --bevel-lo:  rgba(25,27,22,.24);
+  --cast:      0 1px 2px rgba(0,0,0,.2), 0 14px 30px -16px rgba(0,0,0,.5);
+}
+:root[data-theme="dark"]{
+  --well:      #0A0C06;
+  --well-rule: rgba(203,209,187,.14);
+  --room:      #0C0D0B;
+  --chassis:   #202320;
+  --raise:     #2B2E29;
+  --sink:      #191B17;
+  --ink:       #E4E5DC;
+  --ink-2:     #8E9186;
+  --ink-3:     #6B6E64;
+  --rule:      rgba(228,229,220,.2);
+  --rule-soft: rgba(228,229,220,.1);
+  --signal:    #E6A73E;
+  --signal-fill:#D89B31;
+  --bevel-hi:  rgba(255,255,255,.06);
+  --bevel-lo:  rgba(0,0,0,.6);
+  --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --well:      #0A0C06;
+    --well-rule: rgba(203,209,187,.14);
+    --room:      #0C0D0B;
+    --chassis:   #202320;
+    --raise:     #2B2E29;
+    --sink:      #191B17;
+    --ink:       #E4E5DC;
+    --ink-2:     #8E9186;
+    --ink-3:     #6B6E64;
+    --rule:      rgba(228,229,220,.2);
+    --rule-soft: rgba(228,229,220,.1);
+    --signal:    #E6A73E;
+    --signal-fill:#D89B31;
+    --bevel-hi:  rgba(255,255,255,.06);
+    --bevel-lo:  rgba(0,0,0,.6);
+    --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--room);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  padding:30px 20px 52px;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+
+.leg{
+  font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:500;
+}
+
+/* ---------------- chassis ---------------- */
+.panel{
+  width:100%;max-width:880px;
+  background:var(--chassis);
+  border-radius:3px;
+  border:1px solid var(--rule);
+  box-shadow:inset 0 1px 0 var(--bevel-hi), inset 0 -1px 0 var(--bevel-lo), var(--cast);
+  position:relative;
+}
+
+.rail{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 14px;border-bottom:1px solid var(--rule);
+}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-family:var(--grot);font-weight:700;font-size:12.5px;letter-spacing:.06em;color:var(--ink)}
+.mark .leg{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.toggle{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden;flex:none}
+.toggle button{
+  font:inherit;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  padding:4px 8px;background:transparent;color:var(--ink-3);border:0;cursor:pointer;
+}
+.toggle button + button{border-left:1px solid var(--rule)}
+.toggle button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+
+/* ---------------- the display well ---------------- */
+.well{
+  background:var(--well);
+  color:var(--well-ink);
+  border-radius:2px;
+  box-shadow:
+    inset 0 2px 6px -1px rgba(0,0,0,.75),
+    inset 0 0 0 1px rgba(0,0,0,.5),
+    0 1px 0 var(--bevel-hi);
+}
+.well .leg{color:var(--well-dim)}
+
+/* The readout lives at the FOOT of this page, not the head. That inversion
+   is the whole argument of the screen: the block did not produce a number,
+   it produced six words. The numbers are the receipt, and a receipt goes at
+   the bottom. */
+.readout{
+  margin:22px 0 0;
+  display:grid;
+  grid-template-columns:1.15fr 1.5fr .7fr 1.05fr;
+}
+.cell{padding:11px 14px 10px;border-right:1px solid var(--well-rule);min-width:0}
+.cell:last-child{border-right:0}
+.val{
+  font-variant-numeric:tabular-nums;
+  font-size:28px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-top:4px;
+}
+.val small{font-size:14px;font-weight:400;opacity:.45;letter-spacing:0}
+.foot{
+  font-size:9px;letter-spacing:.05em;color:var(--well-dim);margin-top:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cell.key .val{color:var(--signal-em)}
+.cell.key .foot{color:var(--signal-em);opacity:.62}
+
+/* 20 graduations = the 20 cards of the block. Height encodes the outcome,
+   NOT the order — I don't have the order and won't imply one. */
+.ticks{display:flex;gap:1.5px;margin-top:7px;height:9px;align-items:flex-end}
+.ticks i{flex:1;height:3px;background:var(--well-ink);opacity:.2;border-radius:.5px}
+.ticks i.half{height:6px;opacity:.45}
+.ticks i.on{height:9px;opacity:.75}
+
+/* ---------------- chassis body ---------------- */
+.body{padding:18px 14px 16px;position:relative}
+
+.tagrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chip{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;
+  padding:3px 7px;border:1px solid var(--signal);color:var(--signal);border-radius:2px;
+}
+.chip.mute{border-color:var(--rule);color:var(--ink-3);font-weight:500}
+.rank{margin-left:auto;color:var(--ink-3);font-size:9.5px;letter-spacing:.12em}
+
+.sub{margin-top:8px;color:var(--ink-2);font-size:11.5px}
+
+/* ---------------- section heads ---------------- */
+.sect{display:flex;align-items:center;gap:12px;margin:24px 0 2px}
+.sect .leg{color:var(--ink-2)}
+.statebtn{
+  font:inherit;font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;
+  font-weight:500;padding:4px 9px;line-height:1.5;margin-left:auto;
+  border:1px solid var(--rule);border-radius:2px;
+  background:var(--raise);color:var(--ink-3);cursor:pointer;
+  box-shadow:inset 0 1px 0 var(--bevel-hi);
+}
+.statebtn:hover{color:var(--ink-2)}
+
+/* ---------------- the specimen ----------------
+   A dictionary page you wrote yourself. Index numeral, the Italian at
+   .gloss scale, the English hung off the SAME baseline in a column that
+   starts right after the longest word -- close enough to read as one
+   entry, columnar enough to read as two languages. Hung out at the right
+   margin instead, it reads as a table with its middle missing. The wide
+   right margin is the specimen sheet's, and it is deliberate. */
+.spec{border-top:1px solid var(--rule);margin-top:8px}
+.row{
+  display:grid;grid-template-columns:26px 218px 1fr auto;align-items:baseline;
+  padding:8px 10px 9px;margin:0 -10px;
+  border-bottom:1px solid var(--rule-soft);
+  cursor:pointer;
+}
+.spec .row:last-child{border-bottom:1px solid var(--rule)}
+.row:hover{background:var(--raise)}
+.row .n{
+  font-size:9px;letter-spacing:.1em;color:var(--ink-3);
+  font-variant-numeric:tabular-nums;
+}
+.row .it{
+  font-family:var(--grot);font-weight:300;font-size:46px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);
+  display:inline-block;justify-self:start;padding-bottom:2px;
+}
+.row .en{color:var(--ink-2);font-size:11.5px}
+/* States what it does, like every other control in this machine -- and
+   states it only when you're on the row, so six of them don't shout. */
+.row .say{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--ink-3);opacity:0;justify-self:end;
+}
+.row:hover .say{opacity:1}
+.row.speaking .say{opacity:1;color:var(--signal)}
+/* the machine points at what it is saying — the same amber rule the drill
+   uses to point at a drifted character. Nothing else here is amber. */
+.row.speaking .it{box-shadow:inset 0 -3px 0 var(--signal-fill)}
+
+.hear{margin-top:10px;color:var(--ink-3)}
+/* the hint belongs to the list above it, so it has to sit close to the list
+   and far from the next head -- otherwise it reads as a second heading and
+   the page turns into a stack of identical 9px labels */
+.hear + .sect{margin-top:34px}
+
+/* ---------------- what he built ---------------- */
+.utts{
+  display:grid;grid-template-columns:1fr 1fr;
+  border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  margin-top:8px;
+}
+.utt{
+  padding:17px 16px 20px;border-right:1px solid var(--rule-soft);cursor:pointer;
+}
+.utt:last-child{border-right:0}
+.utt:hover{background:var(--raise)}
+.utt .en{color:var(--ink-3);font-size:11.5px}
+/* He says sentences are how the words actually stick, so these do not get to
+   be a footnote under the vocabulary -- 34px holds its own against the 46px
+   list without out-shouting it. */
+.utt .it{
+  font-family:var(--grot);font-weight:300;font-size:34px;line-height:1.06;
+  letter-spacing:-.032em;color:var(--ink);margin-top:8px;
+  display:inline-block;padding-bottom:2px;
+}
+.utt.speaking .it{box-shadow:inset 0 -3px 0 var(--signal-fill)}
+
+/* ---------------- controls ---------------- */
+.controls{margin-top:20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.act{display:flex;gap:8px;margin-left:auto}
+.btn{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.17em;text-transform:uppercase;
+  font-weight:600;padding:9px 18px;border-radius:2px;cursor:pointer;
+  border:1px solid var(--rule);background:var(--raise);color:var(--ink-2);
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.btn.go{
+  background:var(--signal-fill);border-color:rgba(0,0,0,.3);color:#16180E;
+  box-shadow:0 1px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.34);
+}
+.btn:active{transform:translateY(1px)}
+
+.plate{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:7px 14px;border-top:1px solid var(--rule)}
+
+@media (max-width:680px){
+  body{padding:16px 10px 36px}
+  .readout{grid-template-columns:1fr 1fr}
+  .cell{border-bottom:1px solid var(--well-rule)}
+  .cell:nth-child(2n){border-right:0}
+  .row{grid-template-columns:22px 1fr auto;row-gap:2px}
+  .row .en{grid-column:2}
+  .row .say{display:none}
+  .row .it{font-size:36px}
+  .utts{grid-template-columns:1fr}
+  .utt{border-right:0;border-bottom:1px solid var(--rule-soft)}
+  .utt:last-child{border-bottom:0}
+  .utt .it{font-size:27px}
+  .act{margin-left:0;width:100%}
+  .btn{flex:1}
+}
+</style>
+</head>
+<body>
+
+<section class="panel">
+  <div class="rail">
+    <div class="mark">
+      <b>LESSICO</b>
+      <span class="leg">EN &#9656; IT &middot; block complete</span>
+    </div>
+    <div class="toggle">
+      <button type="button" data-set="light" aria-pressed="false">Light</button>
+      <button type="button" data-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="tagrow">
+      <span class="chip">Block complete</span>
+      <span class="chip mute">20 cards &middot; 9 min</span>
+      <span class="rank">SIX CROSSED 7d IN THIS BLOCK</span>
+    </div>
+
+    <div class="sect">
+      <span class="leg">You can produce these six now</span>
+      <button class="statebtn" id="all" type="button">Say all six</button>
+    </div>
+
+    <div class="spec" id="spec">
+      <div class="row" data-say="essere" title="Click to hear it">
+        <span class="n">01</span><span class="it">essere</span><span class="en">to be</span><span class="say">Hear</span>
+      </div>
+      <div class="row" data-say="avere" title="Click to hear it">
+        <span class="n">02</span><span class="it">avere</span><span class="en">to have</span><span class="say">Hear</span>
+      </div>
+      <div class="row" data-say="fare" title="Click to hear it">
+        <span class="n">03</span><span class="it">fare</span><span class="en">to do, to make</span><span class="say">Hear</span>
+      </div>
+      <div class="row" data-say="andare" title="Click to hear it">
+        <span class="n">04</span><span class="it">andare</span><span class="en">to go</span><span class="say">Hear</span>
+      </div>
+      <div class="row" data-say="volere" title="Click to hear it">
+        <span class="n">05</span><span class="it">volere</span><span class="en">to want</span><span class="say">Hear</span>
+      </div>
+      <div class="row" data-say="cosa" title="Click to hear it">
+        <span class="n">06</span><span class="it">cosa</span><span class="en">thing, matter</span><span class="say">Hear</span>
+      </div>
+    </div>
+    <div class="leg hear">Click a word to hear it &middot; then say it back</div>
+
+    <div class="sect">
+      <span class="leg">And you built these</span>
+    </div>
+    <div class="utts">
+      <div class="utt" data-say="Questo è per me." title="Click to hear it">
+        <div class="en">&ldquo;This one&rsquo;s for me.&rdquo;</div>
+        <div class="it">Questo è per me.</div>
+      </div>
+      <div class="utt" data-say="Non ce l'ho con me." title="Click to hear it">
+        <div class="en">&ldquo;I don&rsquo;t have it on me.&rdquo;</div>
+        <div class="it">Non ce l&rsquo;ho con me.</div>
+      </div>
+    </div>
+
+    <!-- the receipt -->
+    <div class="well readout">
+      <div class="cell key">
+        <div class="leg">Can produce</div>
+        <div class="val">6<small>&thinsp;/&thinsp;2,524</small></div>
+        <div class="foot">stability &ge; 7d</div>
+      </div>
+      <div class="cell">
+        <div class="leg">This block</div>
+        <div class="val">20<small>&thinsp;cards</small></div>
+        <div class="ticks" id="ticks"></div>
+        <div class="foot">14 correct &middot; 3 typos forgiven &middot; 3 wrong</div>
+      </div>
+      <div class="cell">
+        <div class="leg">Session</div>
+        <div class="val">9<small>&thinsp;min</small></div>
+        <div class="foot">&nbsp;</div>
+      </div>
+      <div class="cell">
+        <div class="leg">Reviews left today</div>
+        <div class="val">34</div>
+        <div class="foot">still due</div>
+      </div>
+    </div>
+
+    <!-- What now. One obvious action, and a real door.
+         Deliberately NOT bound to Enter, and nothing here is autofocused:
+         the drill is Enter-driven and check() ends by focusing #next, so a
+         stray Enter would launch 20 more cards and the block would have no
+         end at all. The machine has stopped asking. That IS the closure. -->
+    <div class="controls">
+      <span class="leg">Another block is 20 more cards &middot; about 9 minutes</span>
+      <div class="act">
+        <button class="btn" id="stop" type="button">Stop here</button>
+        <button class="btn go" id="again" type="button">Another block</button>
+      </div>
+    </div>
+    <div class="sub">
+      One block is a complete session. The other 34 reviews stay due until you come back for them.
+    </div>
+  </div>
+
+  <div class="plate">
+    <span class="leg">FSRS &middot; desired retention 0.90 &middot; accents forgiven, shown</span>
+    <span class="leg">Measured, not scored</span>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* ---- theme: explicit choice wins, else follow the room ---- */
+const saved = localStorage.getItem('lessico-theme');
+if (saved) document.documentElement.dataset.theme = saved;
+function syncToggle() {
+  const t = document.documentElement.dataset.theme;
+  document.querySelectorAll('.toggle button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.set === t)));
+}
+document.querySelectorAll('.toggle button').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.set;
+  localStorage.setItem('lessico-theme', b.dataset.set);
+  syncToggle();
+});
+syncToggle();
+
+/* ---- the 20 cards of the block, by outcome ---- */
+(() => {
+  const cls = [...Array(14).fill('on'), ...Array(3).fill('half'), ...Array(3).fill('')];
+  $('ticks').innerHTML = cls.map(c => `<i class="${c}"></i>`).join('');
+})();
+
+/* ---- speech: same it-IT reveal voice the drill uses on reveal ----
+   Voices load asynchronously; getVoices() is empty on the first call in
+   Chrome, so re-pick whenever the list arrives or we read Italian in an
+   English voice. */
+let itVoice = null;
+function pickVoice() {
+  const vs = speechSynthesis.getVoices();
+  itVoice = vs.find(v => v.lang === 'it-IT' || v.lang === 'it_IT')
+         || vs.find(v => v.lang && v.lang.startsWith('it')) || null;
+}
+if (typeof speechSynthesis !== 'undefined') {
+  pickVoice();
+  speechSynthesis.onvoiceschanged = pickVoice;
+}
+
+function utter(text, el) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'it-IT';
+  if (itVoice) u.voice = itVoice;
+  u.rate = 0.92;
+  if (el) {
+    u.onstart = () => el.classList.add('speaking');
+    u.onend = u.onerror = () => el.classList.remove('speaking');
+  }
+  return u;
+}
+function say(items) {
+  if (typeof speechSynthesis === 'undefined') return;
+  try {
+    speechSynthesis.cancel();
+    document.querySelectorAll('.speaking').forEach(e => e.classList.remove('speaking'));
+    items.forEach(([text, el]) => speechSynthesis.speak(utter(text, el)));
+  } catch (e) { /* audio must never break the screen */ }
+}
+
+document.querySelectorAll('[data-say]').forEach(el => {
+  el.onclick = () => say([[el.dataset.say, el]]);
+});
+$('all').onclick = () =>
+  say([...document.querySelectorAll('#spec .row')].map(el => [el.dataset.say, el]));
+</script>
+</body>
+</html>

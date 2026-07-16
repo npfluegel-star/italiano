@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Snapshot progress.db hourly. It is the ONLY irreplaceable thing here:
+  content.db rebuilds from scratch in a couple of hours, progress.db cannot be
+  rebuilt at all. WAL protects it from crashes; nothing but a copy protects it
+  from a bad disk or a bad rm.
+
+  Hourly rather than daily because the cost is ~100KB and the thing being
+  protected is the whole point of the project. Pruned to 14 dailies.
+
+  install:  cp com.nick.italiano-backup.plist ~/Library/LaunchAgents/
+            launchctl load ~/Library/LaunchAgents/com.nick.italiano-backup.plist
+  run now:  launchctl kickstart gui/$(id -u)/com.nick.italiano-backup
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.nick.italiano-backup</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/nick/italiano/app/.venv/bin/python</string>
+    <string>/Users/nick/italiano/app/backup.py</string>
+    <string>--verify</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/nick/italiano/app</string>
+
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>ITALIANO_DATA</key>
+    <string>/Users/nick/italiano/data</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/Users/nick/Library/Logs/Italiano/backup.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/nick/Library/Logs/Italiano/backup.err.log</string>
+</dict>
+</plist>

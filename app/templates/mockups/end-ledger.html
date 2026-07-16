@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessico — block closed</title>
+<style>
+/* ================================================================
+   LESSICO — session end · THE LEDGER
+   The block is a page in a ledger. What went in, what came out,
+   what changed account. The eye does the arithmetic; the machine
+   does not congratulate anyone.
+
+   ONE LAW, held everywhere:
+     · anything MEASURED is rendered in a recessed, emissive display
+     · anything you TOUCH sits on the matte chassis
+   The signal amber only ever marks a measured value or the thing
+   the machine is pointing at. It is never decoration.
+   ================================================================ */
+
+:root{
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Berkeley Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --grot: "Helvetica Neue", HelveticaNeue, Helvetica, "Arial Nova", Arial, sans-serif;
+
+  --well:      #1E2219;
+  --well-ink:  #CBD1BB;
+  --well-dim:  #79806B;
+  --well-rule: rgba(203,209,187,.16);
+  --signal-em: #EDAF45;
+  --zone:      rgba(237,175,69,.13);
+
+  --room:      #A7A69D;
+  --chassis:   #D4D3CB;
+  --raise:     #E1E0D9;
+  --sink:      #C6C5BC;
+  --ink:       #191B16;
+  --ink-2:     #5D6057;
+  --ink-3:     #8B8E83;
+  --rule:      rgba(25,27,22,.26);
+  --rule-soft: rgba(25,27,22,.12);
+  --signal:    #8A5400;
+  --signal-fill:#C98D14;
+  --bevel-hi:  rgba(255,255,255,.7);
+  --bevel-lo:  rgba(25,27,22,.24);
+  --cast:      0 1px 2px rgba(0,0,0,.2), 0 14px 30px -16px rgba(0,0,0,.5);
+}
+:root[data-theme="dark"]{
+  --well:      #0A0C06;
+  --well-rule: rgba(203,209,187,.14);
+  --room:      #0C0D0B;
+  --chassis:   #202320;
+  --raise:     #2B2E29;
+  --sink:      #191B17;
+  --ink:       #E4E5DC;
+  --ink-2:     #8E9186;
+  --ink-3:     #6B6E64;
+  --rule:      rgba(228,229,220,.2);
+  --rule-soft: rgba(228,229,220,.1);
+  --signal:    #E6A73E;
+  --signal-fill:#D89B31;
+  --bevel-hi:  rgba(255,255,255,.06);
+  --bevel-lo:  rgba(0,0,0,.6);
+  --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --well:      #0A0C06;
+    --well-rule: rgba(203,209,187,.14);
+    --room:      #0C0D0B;
+    --chassis:   #202320;
+    --raise:     #2B2E29;
+    --sink:      #191B17;
+    --ink:       #E4E5DC;
+    --ink-2:     #8E9186;
+    --ink-3:     #6B6E64;
+    --rule:      rgba(228,229,220,.2);
+    --rule-soft: rgba(228,229,220,.1);
+    --signal:    #E6A73E;
+    --signal-fill:#D89B31;
+    --bevel-hi:  rgba(255,255,255,.06);
+    --bevel-lo:  rgba(0,0,0,.6);
+    --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--room);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  padding:30px 20px 52px;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+
+.leg{
+  font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:500;
+}
+
+/* ---------------- chassis ---------------- */
+.panel{
+  width:100%;max-width:880px;
+  background:var(--chassis);
+  border-radius:3px;
+  border:1px solid var(--rule);
+  box-shadow:inset 0 1px 0 var(--bevel-hi), inset 0 -1px 0 var(--bevel-lo), var(--cast);
+  position:relative;
+}
+.rail{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 14px;border-bottom:1px solid var(--rule);
+}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-family:var(--grot);font-weight:700;font-size:12.5px;letter-spacing:.06em;color:var(--ink)}
+.mark .leg{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.toggle{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden;flex:none}
+.toggle button{
+  font:inherit;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  padding:4px 8px;background:transparent;color:var(--ink-3);border:0;cursor:pointer;
+}
+.toggle button + button{border-left:1px solid var(--rule)}
+.toggle button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+
+/* ---------------- the display well ---------------- */
+.well{
+  background:var(--well);
+  color:var(--well-ink);
+  border-radius:2px;
+  box-shadow:
+    inset 0 2px 6px -1px rgba(0,0,0,.75),
+    inset 0 0 0 1px rgba(0,0,0,.5),
+    0 1px 0 var(--bevel-hi);
+}
+.well .leg{color:var(--well-dim)}
+
+.readout{
+  margin:12px;
+  display:grid;
+  grid-template-columns:1.15fr 1fr 1.1fr .95fr 1.05fr;
+}
+.cell{padding:11px 14px 10px;border-right:1px solid var(--well-rule);min-width:0}
+.cell:last-child{border-right:0}
+.val{
+  font-variant-numeric:tabular-nums;
+  font-size:28px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-top:4px;
+}
+.val small{font-size:14px;font-weight:400;opacity:.45;letter-spacing:0}
+.foot{
+  font-size:9px;letter-spacing:.05em;color:var(--well-dim);margin-top:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cell.key .val{color:var(--signal-em)}
+.cell.key .foot{color:var(--signal-em);opacity:.62}
+
+/* ---------------- chassis body ---------------- */
+.body{padding:18px 14px 16px;position:relative}
+.statebar{position:absolute;top:0;right:0;display:flex;align-items:stretch}
+.state{
+  padding:4px 9px;
+  border-left:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  border-bottom-left-radius:2px;background:var(--raise);
+}
+
+.tagrow{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.chip{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;
+  padding:3px 7px;border:1px solid var(--signal);color:var(--signal);border-radius:2px;
+}
+.chip.mute{border-color:var(--rule);color:var(--ink-3);font-weight:500}
+
+/* ---------------- the ledger (measured → it lives in a well) ----------------
+   Ledger paper, not a data table: ONE vertical rule, the spine that separates
+   the account name from the entries. I ruled the money column too in the first
+   pass and every figure ended up in a little box -- worst of all the total,
+   whose double rule read as a border rather than as an accountant closing a
+   column. The money column is held by alignment, which is how it has always
+   been held. */
+.ledger{padding:11px 0 14px}
+.ledger-head{
+  display:flex;align-items:baseline;gap:10px;padding:0 14px 9px;
+  border-bottom:1px solid var(--well-rule);
+}
+.ledger-head .now{margin-left:auto;color:var(--well-dim);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.ledger-head .now b{color:var(--well-ink);font-weight:600}
+
+table.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tbl td{padding:4px 0;vertical-align:baseline}
+.tbl .gut{
+  width:104px;padding-left:14px;padding-right:12px;
+  border-right:1px solid var(--well-rule);white-space:nowrap;
+}
+.tbl .desc{padding-left:16px;color:var(--well-ink);font-size:12.5px}
+.tbl .num{
+  width:82px;padding-right:14px;text-align:right;
+  font-size:14px;font-weight:500;color:var(--well-ink);
+}
+.tbl tr.sec td{border-top:1px solid var(--well-rule);padding-top:13px}
+
+/* The accountant's rule: one line above the total, two beneath it. Nobody has
+   to be told the block balances -- 20 stands above 20 in the same column with
+   the whole account between them, and the eye closes the book by itself. That
+   is the entire emotional payload of this screen, and it is only ever true. */
+.tbl tr.tie .num{
+  border-top:1px solid var(--well-ink);
+  border-bottom:3px double var(--well-ink);
+  padding-top:5px;padding-bottom:6px;
+}
+.tbl tr.tie .desc{
+  font-size:9px;letter-spacing:.17em;text-transform:uppercase;color:var(--well-dim);
+  padding-top:9px;
+}
+.tbl tr.tie.key .num{color:var(--signal-em);border-color:var(--signal-em)}
+.tbl tr.tie.key .desc{color:var(--signal-em);opacity:.72}
+
+.lem{font-family:var(--grot);font-size:15px;font-weight:400;color:var(--well-ink);
+  display:inline-block;min-width:88px}
+.gl{color:var(--well-dim);font-size:11px}
+/* max-width on a <td> is ignored under table layout -- the memo has to be
+   measured by an element inside the cell, or it sets its own 630px measure. */
+.memo{color:var(--well-dim);font-size:11.5px;line-height:1.65;max-width:452px;display:block}
+.memo b{color:var(--well-ink);font-family:var(--grot);font-size:13.5px;font-weight:400}
+
+.sp-en{color:var(--well-dim);font-size:11.5px}
+.sp-it{font-family:var(--grot);font-weight:300;font-size:27px;letter-spacing:-.03em;
+  line-height:1.15;color:var(--well-ink);margin-top:3px}
+
+/* ---------------- controls ---------------- */
+.controls{margin-top:16px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.act{display:flex;gap:8px;margin-left:auto}
+/* Stopping is a fact about the schedule, not an apology. It sits ON the row
+   with the buttons, at the same rank as them -- a footnote under them would
+   read as the small print you're meant to feel bad about. */
+.note{color:var(--ink-2);font-size:11.5px;line-height:1.6;max-width:440px;flex:1}
+.note b{font-weight:500;color:var(--ink)}
+.btn{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.17em;text-transform:uppercase;
+  font-weight:600;padding:9px 18px;border-radius:2px;cursor:pointer;
+  border:1px solid var(--rule);background:var(--raise);color:var(--ink-2);
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.btn.go{
+  background:var(--signal-fill);border-color:rgba(0,0,0,.3);color:#16180E;
+  box-shadow:0 1px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.34);
+}
+.btn:active{transform:translateY(1px)}
+.kbd{opacity:.5;margin-left:7px;letter-spacing:0}
+
+.plate{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:7px 14px;border-top:1px solid var(--rule)}
+
+@media (max-width:680px){
+  body{padding:16px 10px 36px}
+  .readout{grid-template-columns:1fr 1fr}
+  .cell{border-bottom:1px solid var(--well-rule)}
+  .cell:nth-child(2n){border-right:0}
+  .cell:last-child{grid-column:1 / -1;border-bottom:0}
+  .tbl .gut{width:64px;padding-left:10px;padding-right:8px}
+  .tbl .desc{padding-left:10px;font-size:12px}
+  .tbl .num{width:56px;padding-right:10px}
+  .lem{min-width:0;margin-right:8px}
+  .sp-it{font-size:22px}
+  .act{margin-left:0;width:100%}
+  .btn{flex:1}
+  .note{max-width:none}
+}
+</style>
+</head>
+<body>
+
+<section class="panel">
+  <div class="rail">
+    <div class="mark">
+      <b>LESSICO</b>
+      <span class="leg">EN &#9656; IT &middot; production drill</span>
+    </div>
+    <div class="toggle">
+      <button type="button" data-set="light" aria-pressed="true">Light</button>
+      <button type="button" data-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+
+  <!-- the standing accounts, as they read now that the block is posted -->
+  <div class="well readout">
+    <div class="cell key">
+      <div class="leg">Can produce</div>
+      <div class="val">6</div>
+      <div class="foot">stability &ge; 7d &middot; all today</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Deck</div>
+      <div class="val">2,524</div>
+      <div class="foot">words</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Reviews left</div>
+      <div class="val">34</div>
+      <div class="foot">today &middot; they keep</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Session</div>
+      <div class="val">9<small>min</small></div>
+      <div class="foot">one block</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Milan</div>
+      <div class="val">48<small>d</small></div>
+      <div class="foot">1 Sep 2026</div>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="statebar">
+      <div class="state leg">Closed</div>
+    </div>
+
+    <div class="tagrow">
+      <span class="chip">Block 01</span>
+      <span class="chip mute">20 cards</span>
+    </div>
+
+    <div class="well ledger">
+      <div class="ledger-head">
+        <span class="leg">The block, entered</span>
+        <span class="now">closed after <b>9 min</b></span>
+      </div>
+
+      <table class="tbl">
+        <tr>
+          <td class="gut leg">Drawn</td>
+          <td class="desc">Cards presented</td>
+          <td class="num">20</td>
+        </tr>
+
+        <tr class="sec">
+          <td class="gut leg">Returned</td>
+          <td class="desc">Correct</td>
+          <td class="num">14</td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc">Correct &mdash; typo forgiven</td>
+          <td class="num">3</td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc">Wrong</td>
+          <td class="num">3</td>
+        </tr>
+        <tr class="tie">
+          <td class="gut"></td>
+          <td class="desc">Accounted</td>
+          <td class="num">20</td>
+        </tr>
+
+        <tr class="sec">
+          <td class="gut leg">Posted</td>
+          <td class="desc"><span class="lem">essere</span><span class="gl">to be</span></td>
+          <td class="num"></td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc"><span class="lem">avere</span><span class="gl">to have</span></td>
+          <td class="num"></td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc"><span class="lem">fare</span><span class="gl">to do, to make</span></td>
+          <td class="num"></td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc"><span class="lem">potere</span><span class="gl">can, could</span></td>
+          <td class="num"></td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc"><span class="lem">stare</span><span class="gl">to be, to stay</span></td>
+          <td class="num"></td>
+        </tr>
+        <tr>
+          <td class="gut"></td>
+          <td class="desc"><span class="lem">cosa</span><span class="gl">thing, matter</span></td>
+          <td class="num"></td>
+        </tr>
+        <tr class="tie key">
+          <td class="gut"></td>
+          <td class="desc">Crossed 7d &#9656; can produce</td>
+          <td class="num">6</td>
+        </tr>
+
+        <tr class="sec">
+          <td class="gut leg">Carried</td>
+          <td class="desc">
+            <span class="memo">
+              <b>andare</b> to go &middot; <b>volere</b> to want &middot; and the rest,
+              still under 7d. They carry to the next page and come back when
+              they fall due.
+            </span>
+          </td>
+          <td class="num"></td>
+        </tr>
+
+        <tr class="sec">
+          <td class="gut leg">Specimen</td>
+          <td class="desc">
+            <div class="sp-en">&ldquo;This one&rsquo;s for me.&rdquo;</div>
+            <div class="sp-it">Questo &egrave; per me.</div>
+          </td>
+          <td class="num"></td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="controls">
+      <!-- The estimate is not a promise, it is his own block read back to him:
+           20 cards took 9 minutes, so 20 cards is about 9 minutes. -->
+      <div class="note">
+        Another block is <b>20 cards</b> &mdash; about <b>9 min</b>, going by this one.
+        Or stop here: the 34 reviews still due don&rsquo;t expire, and tomorrow&rsquo;s
+        page absorbs them.
+      </div>
+      <div class="act">
+        <button class="btn" type="button">Stop for today</button>
+        <button class="btn go" type="button">Another block<span class="kbd">&crarr;</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="plate">
+    <span class="leg">FSRS &middot; desired retention 0.90 &middot; accents forgiven, shown</span>
+    <span class="leg">Measured, not scored</span>
+  </div>
+</section>
+
+<script>
+const saved = localStorage.getItem('lessico-theme');
+if (saved) document.documentElement.dataset.theme = saved;
+function syncToggle(){
+  const t = document.documentElement.dataset.theme;
+  document.querySelectorAll('.toggle button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.set === t)));
+}
+document.querySelectorAll('.toggle button').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.set;
+  localStorage.setItem('lessico-theme', b.dataset.set);
+  syncToggle();
+});
+syncToggle();
+</script>
+</body>
+</html>

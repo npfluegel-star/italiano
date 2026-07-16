@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>italiano — drill</title>
+<style>
+/* ─────────────────────────────────────────────────────────────
+   FOCUS  ·  one rep at a time
+   Type   : Optima  = the words in play (Zapf drew it from Italian
+                      Renaissance inscriptions, Santa Croce, Florence)
+            Helvetica = the machine layer (Noorda, Milano Metro, 1964)
+   Space  : Noorda's platform band. Full-bleed slab, one left spine.
+   Colour : verde nebbia / green-black ink / one Olivetti red,
+            reserved exclusively for the mistake.
+   ───────────────────────────────────────────────────────────── */
+
+:root{
+  --bg:        #d6ddcc;
+  --bg-lift:   #e0e5d9;
+  --slab:      #171b15;
+  --slab-ink:  #dce0d5;
+  --slab-dim:  #7f8779;
+  --slab-line: rgba(220,224,213,.16);
+  --ink:       #171b15;
+  --ink-2:     #4c5348;
+  --ink-3:     #838a7c;
+  --line:      rgba(23,27,21,.20);
+  --line-2:    rgba(23,27,21,.085);
+  --accent:    #c33718;
+  --grain:     .05;
+  --grain-blend: soft-light;
+
+  --face-word: Optima, "Optima nova", Candara, "Gill Sans", "Gill Sans MT", "Trebuchet MS", sans-serif;
+  --face-ui:   "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif;
+
+  --rail: 112px;
+  --gut: 28px;          /* spine sits centred in a 56px gutter */
+  --frame: min(1120px, 100% - 96px);
+}
+
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:        #14170f;
+    --bg-lift:   #1c2017;
+    --slab:      #b7bfab;
+    --slab-ink:  #13160e;
+    --slab-dim:  #5a6151;
+    --slab-line: rgba(19,22,14,.20);
+    --ink:       #dde1d4;
+    --ink-2:     #9aa18d;
+    --ink-3:     #6d7463;
+    --line:      rgba(221,225,212,.22);
+    --line-2:    rgba(221,225,212,.10);
+    --accent:    #e2694a;
+    --grain:     .06;
+    --grain-blend: soft-light;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14170f; --bg-lift:#1c2017; --slab:#b7bfab; --slab-ink:#13160e;
+  --slab-dim:#5a6151; --slab-line:rgba(19,22,14,.20);
+  --ink:#dde1d4; --ink-2:#9aa18d; --ink-3:#6d7463;
+  --line:rgba(221,225,212,.22); --line-2:rgba(221,225,212,.10);
+  --accent:#e2694a; --grain:.06; --grain-blend:soft-light;
+}
+:root[data-theme="light"]{
+  --bg:#d6ddcc; --bg-lift:#e0e5d9; --slab:#171b15; --slab-ink:#dce0d5;
+  --slab-dim:#7f8779; --slab-line:rgba(220,224,213,.16);
+  --ink:#171b15; --ink-2:#4c5348; --ink-3:#838a7c;
+  --line:rgba(23,27,21,.20); --line-2:rgba(23,27,21,.085);
+  --accent:#c33718; --grain:.05; --grain-blend:soft-light;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+
+html{ -webkit-text-size-adjust:100%; }
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--face-ui);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  font-variant-numeric:tabular-nums;
+}
+
+/* paper grain — the one indulgence */
+body::after{
+  content:"";
+  position:fixed; inset:0; z-index:9;
+  pointer-events:none;
+  opacity:var(--grain);
+  mix-blend-mode:var(--grain-blend);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── the screen: one grid, everything hangs off it ───────────── */
+.screen{
+  position:relative; z-index:0;
+  display:grid;
+  grid-template-columns:[full-start] 1fr [main-start] var(--frame) [main-end] 1fr [full-end];
+  /* bar · air · band · stage · air · foot · progress
+     air weighted 1 : 0.8 — the rig sits a touch below centre so the
+     stats stay near the work instead of stranded at the bottom */
+  grid-template-rows:auto 1fr auto auto 0.8fr auto auto;
+  min-height:min(820px, 100vh);
+  padding-top:44px;
+}
+/* the progress rule already terminates each screen — no seam needed */
+
+.bar,.stage,.foot{ grid-column:main; }
+.band{ grid-column:full; }
+/* explicit rows — .spine spans the full height and would otherwise
+   push every auto-placed child into implicit rows below it */
+.bar{ grid-row:1 } .band{ grid-row:3 } .stage{ grid-row:4 }
+.foot{ grid-row:6 } .progress{ grid-row:7; grid-column:full; }
+
+/* the construction line, left visible on purpose */
+.spine{
+  grid-column:main; grid-row:1 / -1;
+  position:relative; z-index:-1; pointer-events:none;
+}
+.spine::before{
+  content:""; position:absolute; left:var(--rail); top:0; bottom:0;
+  width:1px; background:var(--line-2);
+}
+
+/* ── top bar ─────────────────────────────────────────────────── */
+.bar{
+  display:grid; grid-template-columns:var(--rail) 1fr auto;
+  align-items:baseline;
+}
+.mark{
+  grid-column:2; padding-left:var(--gut);
+  font-size:10.5px; font-weight:500; letter-spacing:.30em;
+  text-transform:uppercase; color:var(--ink-2);
+}
+.mark i{ font-style:normal; color:var(--ink-3); letter-spacing:.18em; }
+.clock{
+  font-size:10.5px; letter-spacing:.16em; color:var(--ink-3);
+  text-transform:lowercase;
+}
+
+/* ── the band: Noorda's platform stripe ──────────────────────── */
+.band{
+  background:var(--slab);
+  color:var(--slab-ink);
+  position:relative;
+  display:grid;
+  grid-template-columns:[full-start] 1fr [main-start] var(--frame) [main-end] 1fr;
+}
+.band-main{
+  grid-column:main;
+  position:relative;
+  display:grid; grid-template-columns:var(--rail) 1fr;
+  padding:56px 0 58px;
+}
+.band-main::before{ /* the spine, inverted, continues through the slab */
+  content:""; position:absolute; left:var(--rail); top:0; bottom:0;
+  width:1px; background:var(--slab-line);
+}
+
+/* rail: rank + tag, hung right against the spine */
+.rail{
+  grid-column:1; text-align:right; padding-right:var(--gut);
+  display:flex; flex-direction:column; align-items:flex-end; gap:10px;
+  padding-top:14px;
+}
+.rank{
+  font-size:11px; letter-spacing:.10em; color:var(--slab-dim);
+  font-variant-numeric:tabular-nums;
+}
+.chip{
+  font-size:9.5px; font-weight:600; letter-spacing:.13em;
+  text-transform:uppercase;
+  background:var(--slab-ink); color:var(--slab);
+  padding:4px 7px 3px; border-radius:1.5px; white-space:nowrap;
+}
+
+.word{ grid-column:2; padding-left:var(--gut); max-width:680px; }
+.eyebrow{
+  font-size:10.5px; letter-spacing:.20em; text-transform:uppercase;
+  color:var(--slab-dim); margin-bottom:14px;
+}
+.gloss{
+  font-family:var(--face-word);
+  font-size:72px; line-height:.98; font-weight:400;
+  letter-spacing:-.018em;
+  color:var(--slab-ink);
+  margin-left:-4px;   /* optical: pull Optima's left sidebearing onto the spine */
+}
+.gloss.it{ letter-spacing:-.008em; }
+.sub{
+  margin-top:20px;
+  font-size:13px; letter-spacing:.035em; color:var(--slab-dim);
+}
+.sub b{ font-weight:500; color:var(--slab-dim); }
+
+/* ── the stage: where the retrieval happens ──────────────────── */
+.stage{
+  display:grid; grid-template-columns:var(--rail) 1fr;
+  padding-top:74px; padding-bottom:24px;
+}
+.marker{ grid-column:1; text-align:right; padding-right:var(--gut); padding-top:5px; }
+.work{ grid-column:2; padding-left:var(--gut); max-width:680px; }
+
+/* the field — the emotional centre */
+.field{ position:relative; padding-bottom:16px; }
+.fx{
+  font-family:var(--face-word);
+  font-size:52px; line-height:1.16; font-weight:400;
+  letter-spacing:-.012em; color:var(--ink);
+  display:inline-block; min-height:60px;
+  margin-left:-3px;   /* optical, same rule as .gloss */
+}
+.caret{
+  display:inline-block; width:3px; height:.78em;
+  background:var(--accent); margin-left:3px;
+  transform:translateY(.04em);
+  animation:blink 1.15s steps(1,end) infinite;
+}
+@keyframes blink{ 0%,55%{opacity:1} 56%,100%{opacity:0} }
+
+.lang{ /* sits on the rule's right terminus, like a dimension label */
+  position:absolute; right:0; bottom:5px;
+  font-size:9.5px; letter-spacing:.20em; text-transform:uppercase;
+  color:var(--ink-3);
+}
+.fin{ /* real, focusable, typeable — the visual layer above is the design */
+  position:absolute; inset:0 44px 12px 0;
+  border:0; background:transparent; color:transparent;
+  caret-color:transparent; font:inherit; outline:none;
+  cursor:text;
+}
+.rule{
+  position:absolute; left:0; right:0; bottom:0;
+  height:1px; background:var(--line);
+}
+.rule::after{
+  content:""; position:absolute; inset:0; height:2px; bottom:-1px;
+  background:var(--ink);
+  transform:scaleX(0); transform-origin:0 50%;
+  transition:transform .34s cubic-bezier(.2,.8,.2,1);
+}
+.field:has(.fin:focus) .rule::after{ transform:scaleX(1); }
+
+/* accents + actions, on one line, hard to the spine */
+.tools{
+  display:flex; align-items:center; gap:26px;
+  margin-top:20px; flex-wrap:wrap;
+}
+.accents{ display:flex; gap:4px; }
+.key{
+  font-family:var(--face-word);
+  font-size:17px; line-height:1; color:var(--ink-2);
+  width:32px; height:30px; display:grid; place-items:center;
+  border:1px solid transparent; border-radius:2px;
+  background:var(--bg-lift); cursor:pointer;
+  transition:border-color .16s ease, color .16s ease, transform .16s ease;
+}
+.key:hover{ border-color:var(--line); color:var(--ink); transform:translateY(-1px); }
+.key:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+.actions{ display:flex; align-items:center; gap:18px; margin-left:auto; }
+.btn{
+  font-family:var(--face-ui);
+  font-size:11.5px; font-weight:500; letter-spacing:.14em;
+  text-transform:uppercase; cursor:pointer;
+  border-radius:2px; padding:10px 16px 9px;
+  transition:background .16s ease, color .16s ease, border-color .16s ease;
+}
+.btn kbd{
+  font:inherit; letter-spacing:.06em; opacity:.5; margin-left:9px;
+}
+.btn-1{ background:var(--ink); color:var(--bg); border:1px solid var(--ink); }
+.btn-1:hover{ background:var(--ink-2); border-color:var(--ink-2); }
+.btn-2{ background:transparent; color:var(--ink-3); border:1px solid transparent; padding-left:6px; padding-right:6px; }
+.btn-2:hover{ color:var(--ink); }
+.btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+/* graded state */
+.verdict{
+  font-size:15px; letter-spacing:.005em; color:var(--ink);
+  font-weight:500; margin-bottom:26px;
+}
+.verdict em{ font-style:normal; font-weight:400; color:var(--accent); }
+.typed{
+  position:relative; padding-bottom:16px;
+}
+.typed-label{
+  font-size:10px; letter-spacing:.19em; text-transform:uppercase;
+  color:var(--ink-3); display:block; margin-bottom:16px;
+}
+.typed-val{
+  font-family:var(--face-word); font-size:28px; line-height:1;
+  letter-spacing:-.005em; color:var(--ink-2);
+  display:inline-block;
+}
+.typed-val .miss{
+  position:relative; display:inline-block; color:var(--ink-2);
+}
+/* the grave he didn't type — drawn, not set, so it lands on the
+   o's shoulder deterministically instead of wherever a ` glyph falls */
+.typed-val .miss::before{
+  content:""; position:absolute; left:50%; top:3px;
+  width:9px; height:2.5px; border-radius:1px;
+  background:var(--accent);
+  /* +24deg, not -24: però takes a GRAVE (\), not an acute (/) */
+  transform:translateX(-52%) rotate(24deg);
+}
+.note{
+  margin-top:22px;
+  font-size:12.5px; letter-spacing:.045em; color:var(--ink-3);
+}
+.note b{ font-weight:500; color:var(--ink-2); }
+
+/* ── foot: stats, deliberately demoted ──────────────────────── */
+.foot{
+  display:grid; grid-template-columns:var(--rail) 1fr;
+  padding-bottom:20px; align-self:end;
+}
+.stats{
+  grid-column:2; padding-left:var(--gut);
+  display:flex; gap:22px; flex-wrap:wrap;
+  font-size:10.5px; letter-spacing:.07em; color:var(--ink-3);
+}
+.stats span{ white-space:nowrap; }
+.stats b{ font-weight:500; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+
+.progress{
+  grid-column:full; height:2px; background:var(--line-2);
+  position:relative;
+}
+.progress::after{
+  content:""; position:absolute; left:0; top:0; bottom:0;
+  width:var(--p,46%); background:var(--ink-3);
+}
+
+/* ── narrow ─────────────────────────────────────────────────── */
+@media (max-width:820px){
+  :root{ --rail:0px; --gut:0px; --frame:min(1120px, 100% - 44px); }
+  .spine::before, .band-main::before{ display:none; }
+  .mark{ padding-left:0; }
+  .rail, .marker{ display:none; }
+  .band-main, .stage, .foot, .bar{ grid-template-columns:1fr; }
+  .band-main > .word, .stage > .work, .foot > .stats{ grid-column:1; }
+  .bar{ grid-template-columns:1fr auto; }
+  .mark{ grid-column:1; }
+  .gloss{ font-size:clamp(40px, 11vw, 72px); }
+  .fx{ font-size:clamp(32px, 8.5vw, 52px); min-height:44px; }
+  .actions{ margin-left:0; }
+  .tools{ gap:16px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{ animation:none !important; transition:none !important; }
+  .rule::after{ transform:scaleX(1); }
+}
+</style>
+</head>
+<body>
+
+<!-- ══ 01 · prompt ═════════════════════════════════════════════ -->
+<section class="screen">
+  <div class="spine"></div>
+
+  <div class="bar">
+    <div class="mark">italiano <i>· drill</i></div>
+    <div class="clock">sessione 42:18</div>
+  </div>
+
+  <div class="band">
+    <div class="band-main">
+      <div class="rail">
+        <div class="rank">#31</div>
+        <div class="chip">new word</div>
+      </div>
+      <div class="word">
+        <div class="eyebrow">english</div>
+        <h1 class="gloss">however</h1>
+        <p class="sub"><b>adv</b> · also: but, though</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="marker"></div>
+    <div class="work">
+      <div class="field">
+        <span class="fx">pero<i class="caret"></i></span>
+        <span class="lang">it</span>
+        <input class="fin" value="pero" spellcheck="false" autocomplete="off"
+               autocapitalize="off" autofocus aria-label="Type the Italian">
+        <span class="rule"></span>
+      </div>
+      <div class="tools">
+        <div class="accents">
+          <button class="key" tabindex="-1">à</button>
+          <button class="key" tabindex="-1">è</button>
+          <button class="key" tabindex="-1">é</button>
+          <button class="key" tabindex="-1">ì</button>
+          <button class="key" tabindex="-1">ò</button>
+          <button class="key" tabindex="-1">ù</button>
+        </div>
+        <div class="actions">
+          <button class="btn btn-2">Hint <kbd>⌥H</kbd></button>
+          <button class="btn btn-1">Check <kbd>⏎</kbd></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="stats">
+      <span><b>412</b> can produce</span>
+      <span><b>1,240</b> seen</span>
+      <span><b>87</b> due</span>
+      <span><b>23/50</b> new today</span>
+      <span><b>91%</b> retention</span>
+    </div>
+  </div>
+  <div class="progress" style="--p:46%"></div>
+</section>
+
+
+<!-- ══ 02 · graded ════════════════════════════════════════════ -->
+<section class="screen">
+  <div class="spine"></div>
+
+  <div class="bar">
+    <div class="mark">italiano <i>· drill</i></div>
+    <div class="clock">sessione 42:24</div>
+  </div>
+
+  <div class="band">
+    <div class="band-main">
+      <div class="rail">
+        <div class="rank">#31</div>
+        <div class="chip">new word</div>
+      </div>
+      <div class="word">
+        <div class="eyebrow">however</div>
+        <h1 class="gloss it">però</h1>
+        <p class="sub"><b>adv</b> · ma, tuttavia, comunque</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="marker"></div>
+    <div class="work">
+      <p class="verdict">Correct <em>— mind the accent</em></p>
+
+      <div class="typed">
+        <span class="typed-label">you typed</span>
+        <span class="typed-val">per<span class="miss">o</span></span>
+        <span class="rule"></span>
+      </div>
+
+      <p class="note"><b>adv</b> · however, but &nbsp;·&nbsp; next in <b>4 days</b></p>
+
+      <div class="tools">
+        <div class="accents" style="visibility:hidden" aria-hidden="true">
+          <button class="key" tabindex="-1">à</button>
+        </div>
+        <div class="actions">
+          <button class="btn btn-2">Again <kbd>⌥A</kbd></button>
+          <button class="btn btn-1">Next <kbd>⏎</kbd></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="stats">
+      <span><b>413</b> can produce</span>
+      <span><b>1,241</b> seen</span>
+      <span><b>86</b> due</span>
+      <span><b>24/50</b> new today</span>
+      <span><b>91%</b> retention</span>
+    </div>
+  </div>
+  <div class="progress" style="--p:48%"></div>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessico — drill</title>
+<style>
+/* ================================================================
+   LESSICO — EN▸IT production drill
+   An Olivetti-descended desk instrument.
+
+   ONE LAW, held everywhere:
+     · anything MEASURED is rendered in a recessed, emissive display
+     · anything you TOUCH sits on the matte chassis
+   The signal amber only ever marks a measured value or the thing
+   the machine is pointing at. It is never decoration.
+   ================================================================ */
+
+:root{
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Berkeley Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --grot: "Helvetica Neue", HelveticaNeue, Helvetica, "Arial Nova", Arial, sans-serif;
+
+  /* the display is a display: it barely moves between light and dark */
+  --well:      #1E2219;
+  --well-ink:  #CBD1BB;
+  --well-dim:  #79806B;
+  --well-rule: rgba(203,209,187,.16);
+  --signal-em: #EDAF45;          /* emitted */
+  --zone:      rgba(237,175,69,.13);
+
+  --room:      #A7A69D;
+  --chassis:   #D4D3CB;
+  --raise:     #E1E0D9;
+  --sink:      #C6C5BC;
+  --ink:       #191B16;
+  --ink-2:     #5D6057;
+  --ink-3:     #8B8E83;
+  --rule:      rgba(25,27,22,.26);
+  --rule-soft: rgba(25,27,22,.12);
+  --signal:    #8A5400;          /* printed, on chassis */
+  --signal-fill:#C98D14;
+  --bevel-hi:  rgba(255,255,255,.7);
+  --bevel-lo:  rgba(25,27,22,.24);
+  --cast:      0 1px 2px rgba(0,0,0,.2), 0 14px 30px -16px rgba(0,0,0,.5);
+}
+:root[data-theme="dark"]{
+  --well:      #0A0C06;
+  --well-rule: rgba(203,209,187,.14);
+  --room:      #0C0D0B;
+  --chassis:   #202320;
+  --raise:     #2B2E29;
+  --sink:      #191B17;
+  --ink:       #E4E5DC;
+  --ink-2:     #8E9186;
+  --ink-3:     #6B6E64;
+  --rule:      rgba(228,229,220,.2);
+  --rule-soft: rgba(228,229,220,.1);
+  --signal:    #E6A73E;
+  --signal-fill:#D89B31;
+  --bevel-hi:  rgba(255,255,255,.06);
+  --bevel-lo:  rgba(0,0,0,.6);
+  --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --well:      #0A0C06;
+    --well-rule: rgba(203,209,187,.14);
+    --room:      #0C0D0B;
+    --chassis:   #202320;
+    --raise:     #2B2E29;
+    --sink:      #191B17;
+    --ink:       #E4E5DC;
+    --ink-2:     #8E9186;
+    --ink-3:     #6B6E64;
+    --rule:      rgba(228,229,220,.2);
+    --rule-soft: rgba(228,229,220,.1);
+    --signal:    #E6A73E;
+    --signal-fill:#D89B31;
+    --bevel-hi:  rgba(255,255,255,.06);
+    --bevel-lo:  rgba(0,0,0,.6);
+    --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--room);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  padding:30px 20px 52px;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+
+.leg{
+  font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:500;
+}
+
+/* ---------------- chassis ---------------- */
+.panel{
+  width:100%;max-width:880px;
+  background:var(--chassis);
+  border-radius:3px;
+  border:1px solid var(--rule);
+  box-shadow:inset 0 1px 0 var(--bevel-hi), inset 0 -1px 0 var(--bevel-lo), var(--cast);
+  position:relative;
+}
+
+.rail{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 14px;border-bottom:1px solid var(--rule);
+}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-family:var(--grot);font-weight:700;font-size:12.5px;letter-spacing:.06em;color:var(--ink)}
+.mark .leg{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.toggle{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden;flex:none}
+.toggle button{
+  font:inherit;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  padding:4px 8px;background:transparent;color:var(--ink-3);border:0;cursor:pointer;
+}
+.toggle button + button{border-left:1px solid var(--rule)}
+.toggle button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+
+/* ---------------- the display well ----------------
+   recessed, emissive, and the only place measurements live */
+.well{
+  background:var(--well);
+  color:var(--well-ink);
+  border-radius:2px;
+  box-shadow:
+    inset 0 2px 6px -1px rgba(0,0,0,.75),
+    inset 0 0 0 1px rgba(0,0,0,.5),
+    0 1px 0 var(--bevel-hi);
+}
+.well .leg{color:var(--well-dim)}
+
+.readout{
+  margin:12px;
+  display:grid;
+  grid-template-columns:1.3fr 1fr .85fr 1.15fr 1.2fr;
+}
+.cell{padding:11px 14px 10px;border-right:1px solid var(--well-rule);min-width:0}
+.cell:last-child{border-right:0}
+.val{
+  font-variant-numeric:tabular-nums;
+  font-size:28px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-top:4px;
+}
+.val small{font-size:14px;font-weight:400;opacity:.45;letter-spacing:0}
+.foot{
+  font-size:9px;letter-spacing:.05em;color:var(--well-dim);margin-top:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cell.key .val{color:var(--signal-em)}
+.cell.key .foot{color:var(--signal-em);opacity:.62}
+
+/* 50 graduations = the intake ceiling in scheduler.py; 23 lit = today */
+.ticks{display:flex;gap:1.5px;margin-top:7px;height:9px;align-items:flex-end}
+.ticks i{flex:1;height:3px;background:var(--well-ink);opacity:.2;border-radius:.5px}
+.ticks i.on{height:9px;opacity:.75}
+
+/* ---------------- chassis body ---------------- */
+.body{padding:18px 14px 16px;position:relative}
+.state{
+  position:absolute;top:0;right:0;padding:4px 9px;
+  border-left:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  border-bottom-left-radius:2px;background:var(--raise);
+}
+
+.tagrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chip{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;
+  padding:3px 7px;border:1px solid var(--signal);color:var(--signal);border-radius:2px;
+}
+.chip.mute{border-color:var(--rule);color:var(--ink-3);font-weight:500}
+.rank{margin-left:auto;color:var(--ink-3);font-size:9.5px;letter-spacing:.12em}
+
+.gloss{
+  font-family:var(--grot);font-weight:300;font-size:56px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);
+}
+.sub{margin-top:8px;color:var(--ink-2);font-size:11.5px}
+.sub em{font-style:normal;color:var(--ink-3);padding:0 3px}
+
+/* ---------------- input slot ---------------- */
+.slot{
+  margin-top:18px;display:flex;align-items:stretch;
+  background:var(--sink);border:1px solid var(--rule);border-top-color:var(--bevel-lo);
+  border-radius:2px;box-shadow:inset 0 2px 5px -2px rgba(0,0,0,.4);
+  padding-left:11px;position:relative;
+}
+.slot input{
+  flex:1;font-family:var(--grot);font-size:22px;font-weight:400;
+  background:transparent;border:0;color:var(--ink);padding:11px 0;min-width:0;
+}
+.slot input:focus{outline:0}
+.slot > .leg{
+  padding:0 11px;border-left:1px solid var(--rule-soft);
+  display:flex;align-items:center;flex:none;
+}
+.caret{
+  position:absolute;left:11px;top:10px;width:8px;height:24px;
+  background:var(--signal-fill);pointer-events:none;
+  animation:blink 1.06s steps(1,end) infinite;
+}
+.slot:focus-within .caret{display:none}
+@keyframes blink{0%,50%{opacity:1}50.01%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.caret{animation:none;opacity:1}}
+
+/* ---------------- controls ---------------- */
+.controls{margin-top:12px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.keys{display:flex;gap:4px}
+.keys button{
+  font-family:var(--grot);font-size:14px;width:30px;height:30px;
+  background:var(--raise);color:var(--ink);border:1px solid var(--rule);border-radius:2px;
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);cursor:pointer;
+}
+.keys button:active{transform:translateY(1px);box-shadow:none}
+.act{display:flex;gap:8px;margin-left:auto}
+.btn{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.17em;text-transform:uppercase;
+  font-weight:600;padding:9px 18px;border-radius:2px;cursor:pointer;
+  border:1px solid var(--rule);background:var(--raise);color:var(--ink-2);
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.btn.go{
+  background:var(--signal-fill);border-color:rgba(0,0,0,.3);color:#16180E;
+  box-shadow:0 1px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.34);
+}
+.btn:active{transform:translateY(1px)}
+.kbd{opacity:.5;margin-left:7px;letter-spacing:0}
+
+/* ---------------- graded ---------------- */
+.verdict{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.glyph{
+  width:17px;height:17px;border-radius:50%;border:1.5px solid var(--signal);
+  display:grid;place-items:center;color:var(--signal);font-size:9px;line-height:1;flex:none;
+}
+.verdict b{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--signal);font-weight:600}
+.verdict span{color:var(--ink-2);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase}
+
+.answer{
+  font-family:var(--grot);font-weight:300;font-size:56px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);display:inline-block;position:relative;
+  padding-bottom:2px;
+}
+/* the machine points at the exact character that drifted */
+.answer u{text-decoration:none;box-shadow:inset 0 -3px 0 var(--signal-fill)}
+.pin{
+  position:absolute;top:100%;margin-top:5px;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--signal);white-space:nowrap;
+  transform:translateX(-50%);
+}
+.pin::before{content:"▲";display:block;font-size:6px;line-height:1;margin-bottom:3px;text-align:center}
+
+.diff{margin-top:38px;display:flex;gap:20px;flex-wrap:wrap;color:var(--ink-2);font-size:11.5px}
+.diff div{display:flex;gap:7px;align-items:baseline}
+.diff s{text-decoration-color:var(--ink-3);text-decoration-thickness:1px}
+.diff b{font-weight:500;color:var(--ink)}
+
+/* ---------------- the scale (a measurement → it lives in a well) ---------------- */
+.scale{margin:16px 0 0;padding:11px 13px 9px}
+.scale-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.scale-head .now{margin-left:auto;color:var(--well-dim);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.scale-head .now b{color:var(--well-ink);font-weight:600}
+.scale svg{display:block;width:100%;height:auto;overflow:visible}
+.s-axis,.s-tick{stroke:var(--well-ink);opacity:.42;stroke-width:1}
+.s-tick.maj{opacity:.62}
+.s-lab{fill:var(--well-dim);font-family:var(--mono);font-size:8px;letter-spacing:.12em}
+.s-thr{stroke:var(--signal-em);stroke-width:1;stroke-dasharray:2 2.5}
+.s-thr-lab{fill:var(--signal-em);font-family:var(--mono);font-size:8px;letter-spacing:.13em}
+.s-zone{fill:var(--zone)}
+.s-needle{fill:var(--well-ink)}
+.s-needle-lab{fill:var(--well-ink);font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.02em}
+
+.plate{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:7px 14px;border-top:1px solid var(--rule)}
+
+@media (max-width:680px){
+  body{padding:16px 10px 36px}
+  .readout{grid-template-columns:1fr 1fr}
+  .cell{border-bottom:1px solid var(--well-rule)}
+  .cell:nth-child(2n){border-right:0}
+  .cell:last-child{grid-column:1 / -1;border-bottom:0}
+  .gloss,.answer{font-size:40px}
+  .act{margin-left:0;width:100%}
+  .btn{flex:1}
+  .diff{gap:8px;flex-direction:column;margin-top:34px}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= PANEL 1 — PROMPT ================= -->
+<section class="panel">
+  <div class="rail">
+    <div class="mark">
+      <b>LESSICO</b>
+      <span class="leg">EN ▸ IT · production drill</span>
+    </div>
+    <div class="toggle">
+      <button type="button" data-set="light" aria-pressed="true">Light</button>
+      <button type="button" data-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+
+  <div class="well readout">
+    <div class="cell key">
+      <div class="leg">Can produce</div>
+      <div class="val">412</div>
+      <div class="foot">stability ≥ 7d</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Seen</div>
+      <div class="val">1,240</div>
+      <div class="foot">of 3,000</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Due</div>
+      <div class="val">87</div>
+      <div class="foot">≈ 21 min</div>
+    </div>
+    <div class="cell">
+      <div class="leg">New today</div>
+      <div class="val">23<small>/50</small></div>
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+    </div>
+    <div class="cell">
+      <div class="leg">Retention</div>
+      <div class="val">91<small>%</small></div>
+      <div class="foot">last 200 · set point 90</div>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="state leg">Prompt</div>
+    <div class="tagrow">
+      <span class="chip">New word</span>
+      <span class="chip mute">Adv</span>
+      <span class="rank">RANK #31</span>
+    </div>
+
+    <div class="gloss">however</div>
+    <div class="sub">adverb <em>·</em> also accepts: but, though</div>
+
+    <div class="slot">
+      <span class="caret" aria-hidden="true"></span>
+      <input id="ans" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type the Italian">
+      <span class="leg">IT</span>
+    </div>
+
+    <div class="controls">
+      <div class="keys">
+        <button type="button">à</button><button type="button">è</button><button type="button">é</button>
+        <button type="button">ì</button><button type="button">ò</button><button type="button">ù</button>
+      </div>
+      <div class="act">
+        <button type="button" class="btn">Hint<span class="kbd">⌥H</span></button>
+        <button type="button" class="btn go">Check<span class="kbd">⏎</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="plate">
+    <span class="leg">FSRS · desired retention 0.90 · accents forgiven, shown</span>
+    <span class="leg">Measured, not scored</span>
+  </div>
+</section>
+
+<!-- ================= PANEL 2 — GRADED ================= -->
+<section class="panel">
+  <div class="body">
+    <div class="state leg">Graded</div>
+
+    <div class="verdict">
+      <span class="glyph" aria-hidden="true">✓</span>
+      <b>Correct</b>
+      <span>— mind the accent</span>
+    </div>
+
+    <div class="answer">per<u>ò</u><span class="pin" style="left:88%">dropped · forgiven</span></div>
+
+    <div class="diff">
+      <div><span class="leg">You typed</span><s>pero</s></div>
+      <div><span class="leg">Means</span><span>however, but</span></div>
+      <div><span class="leg">Rated</span><b>Good</b></div>
+    </div>
+
+    <div class="well scale">
+      <div class="scale-head">
+        <span class="leg">Stability</span>
+        <span class="now">next in <b>4 days</b> · Sat 18 Jul</span>
+      </div>
+      <svg viewBox="0 0 560 58" role="img" aria-label="Stability 4.1 days, short of the 7 day threshold at which a word counts as produceable.">
+        <rect class="s-zone" x="215" y="21" width="325" height="15"/>
+        <line class="s-axis" x1="20" y1="36" x2="540" y2="36"/>
+
+        <!-- minor graduations, log scale 1d..180d -->
+        <line class="s-tick" x1="89"  y1="32" x2="89"  y2="36"/>
+        <line class="s-tick" x1="130" y1="32" x2="130" y2="36"/>
+        <line class="s-tick" x1="181" y1="32" x2="181" y2="36"/>
+        <line class="s-tick" x1="199" y1="32" x2="199" y2="36"/>
+        <line class="s-tick" x1="251" y1="32" x2="251" y2="36"/>
+        <line class="s-tick" x1="284" y1="32" x2="284" y2="36"/>
+        <line class="s-tick" x1="430" y1="32" x2="430" y2="36"/>
+        <line class="s-tick" x1="471" y1="32" x2="471" y2="36"/>
+
+        <!-- major graduations -->
+        <line class="s-tick maj" x1="20"  y1="28" x2="20"  y2="36"/>
+        <line class="s-tick maj" x1="159" y1="28" x2="159" y2="36"/>
+        <line class="s-tick maj" x1="361" y1="28" x2="361" y2="36"/>
+        <line class="s-tick maj" x1="540" y1="28" x2="540" y2="36"/>
+        <text class="s-lab" x="20"  y="49" text-anchor="start">1D</text>
+        <text class="s-lab" x="159" y="49" text-anchor="middle">4D</text>
+        <text class="s-lab" x="361" y="49" text-anchor="middle">1MO</text>
+        <text class="s-lab" x="540" y="49" text-anchor="end">6MO</text>
+
+        <!-- the threshold that defines the headline number -->
+        <line class="s-thr" x1="215" y1="14" x2="215" y2="42"/>
+        <text class="s-thr-lab" x="221" y="19">7D ▸ COUNTS AS PRODUCED</text>
+
+        <!-- measured position -->
+        <path class="s-needle" d="M159 35 l-5.5 -9 h11 z"/>
+        <text class="s-needle-lab" x="159" y="20" text-anchor="middle">4.1d</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="plate">
+    <span class="leg">3 more reviews to clear the threshold</span>
+    <span class="leg">Rank #31 · 1,240 seen</span>
+  </div>
+</section>
+
+<script>
+(function(){
+  var t=document.getElementById('ticks'),s='';
+  for(var i=0;i<50;i++) s+='<i class="'+(i<23?'on':'')+'"></i>';
+  t.innerHTML=s;
+  var root=document.documentElement, bs=document.querySelectorAll('.toggle button');
+  bs.forEach(function(b){
+    b.addEventListener('click',function(){
+      root.setAttribute('data-theme',b.dataset.set);
+      bs.forEach(function(o){o.setAttribute('aria-pressed',String(o===b));});
+    });
+  });
+})();
+</script>
+</body>
+</html>

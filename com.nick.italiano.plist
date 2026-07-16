@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Always-on so studying is a bookmark, not a terminal command. Modelled on
+  com.ambient.dashboard.plist.
+
+  Port 8780: free, fits the 87xx local-service convention, and clears both
+  :4000 (llm-gateway) and the 8766-8772 Ambient block.
+
+  install:  cp com.nick.italiano.plist ~/Library/LaunchAgents/
+            launchctl load ~/Library/LaunchAgents/com.nick.italiano.plist
+  reload:   launchctl kickstart -k gui/$(id -u)/com.nick.italiano
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.nick.italiano</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/nick/italiano/app/.venv/bin/uvicorn</string>
+    <string>main:app</string>
+    <string>--host</string><string>127.0.0.1</string>
+    <string>--port</string><string>8780</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/nick/italiano/app</string>
+
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- launchd's default PATH lacks /opt/homebrew/bin -->
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>ITALIANO_DATA</key>
+    <string>/Users/nick/italiano/data</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/Users/nick/Library/Logs/Italiano/app.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/nick/Library/Logs/Italiano/app.err.log</string>
+</dict>
+</plist>

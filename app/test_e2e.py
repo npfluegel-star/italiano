@@ -1,0 +1,341 @@
+"""End-to-end: drill against a real content.db through the real HTTP API.
+
+This is the plan's verification section as code -- a full session, state
+surviving a restart, and the pipeline being unable to touch progress.db.
+"""
+
+import json
+import os
+import sqlite3
+import tempfile
+from pathlib import Path
+
+import pytest
+
+SCHEMA_CONTENT = (Path(__file__).parent.parent / "pipeline" / "schema_content.sql").read_text()
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    """A throwaway data dir with a tiny hand-built content.db."""
+    monkeypatch.setenv("ITALIANO_DATA", str(tmp_path))
+
+    c = sqlite3.connect(tmp_path / "content.db")
+    c.executescript(SCHEMA_CONTENT)
+    words = [
+        ("word:casa:noun", 1, "casa", "noun", "house", ["house", "home"], "feminine"),
+        ("word:caffè:noun", 2, "caffè", "noun", "coffee", ["coffee"], "masculine"),
+        ("word:andare:verb", 3, "andare", "verb", "to go", ["to go"], None),
+        ("word:però:adv", 4, "però", "adv", "however", ["however", "but"], None),
+    ]
+    for key, rank, lemma, pos, gloss, glosses, gender in words:
+        c.execute(
+            "INSERT INTO word (item_key, rank, lemma, pos, gloss, glosses_json, gender, count) "
+            "VALUES (?,?,?,?,?,?,?,100)",
+            (key, rank, lemma, pos, gloss, json.dumps(glosses), gender),
+        )
+    for w in ["casa", "cosa", "caffè", "andare", "però", "pero", "caro", "cara"]:
+        c.execute("INSERT OR IGNORE INTO lexicon (word) VALUES (?)", (w,))
+    c.commit()
+    c.close()
+
+    # Import late so db.py reads the patched env var.
+    for m in ["main", "db"]:
+        import sys
+        sys.modules.pop(m, None)
+    import main
+    import scheduler
+    from fastapi.testclient import TestClient
+
+    # Answer the one-time speaker-gender question. /api/next asks it before it
+    # teaches anything -- Italian marks who you are in the past tense and there
+    # is no neutral default -- so an unanswered fixture never reaches a card.
+    # These tests model an established user; the question itself is covered in
+    # test_gender.py.
+    scheduler.set_speaker_gender(main.progress(), "m")
+
+    return TestClient(main.app), tmp_path, main
+
+
+def walk_ramp(client):
+    """Advance past any teaching steps and return the next real card.
+
+    A new word is now TAUGHT before it's tested (meet -> recognize -> assemble),
+    so the tests have to walk the ramp exactly as he would.
+    """
+    for _ in range(20):
+        r = client.get("/api/next").json()
+        if r.get("kind") != "learn":
+            return r
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+    raise AssertionError("ramp never terminated")
+
+
+def test_health(env):
+    client, _, _ = env
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["words"] == 4
+
+
+class TestOnRamp:
+    """The teaching ladder. Without it, first exposure to a word is a test he
+    loses — fine for the testing effect, brutal fifty times on day one."""
+
+    def test_new_word_is_taught_before_tested(self, env):
+        client, _, _ = env
+        r = client.get("/api/next").json()
+        assert r["kind"] == "learn"
+        assert r["step"] == "meet", "a brand-new word must not open as a test"
+        assert r["lemma"] == "casa" and r["gloss"] == "house"
+
+    def test_ladder_order(self, env):
+        client, _, _ = env
+        seen = []
+        for _ in range(3):
+            r = client.get("/api/next").json()
+            assert r["kind"] == "learn"
+            seen.append(r["step"])
+            client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+        assert seen == ["meet", "recognize", "assemble"]
+        # ...and only then is it a real, gradeable production card.
+        r = client.get("/api/next").json()
+        assert r["kind"] == "new" and r["card_type"] == "produce_word"
+        assert r["prompt"] == "house"
+
+    def test_recognize_offers_real_distractors(self, env):
+        client, _, _ = env
+        r = client.get("/api/next").json()
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+        r = client.get("/api/next").json()
+        assert r["step"] == "recognize"
+        assert r["gloss"] in r["options"]
+        assert len(r["options"]) >= 2
+
+    def test_wrong_recognize_repeats_the_step(self, env):
+        client, _, _ = env
+        r = client.get("/api/next").json()
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+        r = client.get("/api/next").json()
+        assert r["step"] == "recognize"
+        out = client.post("/api/onramp",
+                          json={"item_key": r["item_key"], "correct": False}).json()
+        assert out["repeated"] and out["step"] == "recognize", \
+            "waving a failed check through just moves the failure to the SRS card"
+
+    def test_assemble_tiles_contain_the_answer_plus_decoys(self, env):
+        client, _, _ = env
+        r = client.get("/api/next").json()
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+        r = client.get("/api/next").json()
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+        r = client.get("/api/next").json()
+        assert r["step"] == "assemble"
+        tiles = list(r["tiles"])
+        for ch in "casa":
+            assert ch in tiles, f"tile {ch!r} missing"
+        assert len(tiles) > len("casa"), "decoys stop the tile count leaking the length"
+
+    def test_imported_words_skip_teaching_but_not_testing(self, env):
+        client, tmp, main = env
+        p = main.progress()
+        p.execute("INSERT INTO known_import (item_key, source, raw) "
+                  "VALUES ('word:casa:noun','duolingo','casa')")
+        p.commit()
+        r = client.get("/api/next").json()
+        assert r["kind"] == "learn"
+        assert r["step"] == "assemble", "a word he's met must not be re-taught"
+        assert r["imported"] is True
+        # ...but he still has to produce it. Met is not mastered.
+        client.post("/api/onramp", json={"item_key": r["item_key"], "correct": True})
+        r = client.get("/api/next").json()
+        assert r["card_type"] == "produce_word"
+
+
+class TestQueueCannotLoseCards:
+    """Two ways the queue silently ate cards. Both found by an adversarial audit,
+    both invisible to the suite, both live in the running app."""
+
+    def test_refresh_does_not_orphan_the_card_on_screen(self, env):
+        # /api/next INSERTs the card before serving it (state=0, due=NULL).
+        # The due query needs `due IS NOT NULL` and the new-word scan skips
+        # anything already seen -- so an unanswered card was unreachable by
+        # BOTH paths, forever. drill.html calls /api/next on every page load,
+        # so one refresh = one word lost, starting with `essere` at rank #1.
+        client, tmp, main = env
+        first = walk_ramp(client)
+        assert first["card_id"]
+        for _ in range(3):                       # three refreshes, no answers
+            again = walk_ramp(client)
+            assert again["card_id"] == first["card_id"], "refresh orphaned the card"
+        orphans = main.progress().execute(
+            "SELECT COUNT(*) c FROM card WHERE state=0 AND due IS NULL").fetchone()["c"]
+        assert orphans <= 1, f"{orphans} unreachable cards"
+
+    def test_one_stale_key_does_not_starve_every_review(self, env):
+        """A card whose lemma a rebuild dropped must not block the whole queue.
+
+        _pick_next took `ORDER BY due LIMIT 1` and fell through to new-words if
+        the lookup failed -- so it re-picked the same orphan forever and served
+        ZERO reviews while the due counter climbed. apply_review drops ~500
+        lemmas as normal workflow, so this was one rebuild away.
+        """
+        client, tmp, main = env
+        p = main.progress()
+        now = "2020-01-01T00:00:00+00:00"
+        # one stale card (lemma not in the deck) + one healthy card, both due
+        p.execute("INSERT INTO card (item_key, card_type, state, stability, difficulty, due) "
+                  "VALUES ('word:GHOST:noun','produce_word',2,10,5,?)", (now,))
+        p.execute("INSERT INTO card (item_key, card_type, state, stability, difficulty, due) "
+                  "VALUES ('word:casa:noun','produce_word',2,10,5,?)",
+                  ("2020-01-02T00:00:00+00:00",))
+        p.commit()
+
+        r = client.get("/api/next").json()
+        assert r["kind"] == "review", f"stale key starved the queue: got {r['kind']}"
+        assert r["prompt"] == "house", "should have skipped the ghost to the real card"
+        # ...and the ghost is quarantined so it can't block again
+        left = p.execute("SELECT COUNT(*) c FROM card WHERE item_key='word:GHOST:noun' "
+                         "AND due IS NOT NULL").fetchone()["c"]
+        assert left == 0, "the stale card is still due — it will block again"
+
+
+def test_full_session(env):
+    client, tmp, _ = env
+
+    r = walk_ramp(client)
+    assert r["kind"] == "new"
+    assert r["prompt"] == "house"          # EN -> IT: the prompt is English
+    assert r["rank"] == 1
+    assert r["hint"] == "c···"             # first letter + length, not the answer
+
+    a = client.post("/api/answer", json={"card_id": r["card_id"], "answer": "casa"}).json()
+    assert a["passed"] and a["verdict"] == "correct"
+
+    # accents forgiven
+    r = walk_ramp(client)
+    assert r["prompt"] == "coffee"
+    a = client.post("/api/answer", json={"card_id": r["card_id"], "answer": "caffe"}).json()
+    assert a["passed"], "a missing grave must not fail him"
+    assert a["verdict"] == "correct_accent"
+    assert a["correction"] == "caffè"
+
+    # wrong word, not a typo
+    r = walk_ramp(client)
+    assert r["prompt"] == "to go"
+    a = client.post("/api/answer", json={"card_id": r["card_id"], "answer": "andata"}).json()
+    assert not a["passed"]
+
+    st = client.get("/api/stats").json()
+    assert st["seen"] == 3
+    assert st["new_today"] == 3
+    assert st["productive"] == 0, "nothing is mature after one review"
+
+
+def test_hint_marks_unlearned(env):
+    client, tmp, main = env
+    r = walk_ramp(client)
+    a = client.post("/api/answer", json={
+        "card_id": r["card_id"], "answer": "casa", "used_hint": True,
+    }).json()
+    assert a["passed"], "the answer was still right"
+    p = main.progress()
+    rating = p.execute("SELECT rating FROM review ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert rating == 1, "reaching for the hint must re-drill it (Again) even when correct"
+
+
+def test_override_rewinds_exactly(env):
+    client, tmp, main = env
+    r = walk_ramp(client)
+    cid = r["card_id"]
+    client.post("/api/answer", json={"card_id": cid, "answer": "cosa"})  # wrong word
+
+    p = main.progress()
+    after_fail = p.execute("SELECT difficulty FROM card WHERE id=?", (cid,)).fetchone()[0]
+
+    ov = client.post("/api/override", json={"card_id": cid})
+    assert ov.status_code == 200
+    after_ov = p.execute("SELECT difficulty FROM card WHERE id=?", (cid,)).fetchone()[0]
+    assert after_ov < after_fail, "override must rewind the penalty, not stack on top of it"
+
+    v = p.execute("SELECT verdict, rating FROM review ORDER BY id DESC LIMIT 1").fetchone()
+    assert v["verdict"] == "override" and v["rating"] == 3
+
+    assert client.post("/api/override", json={"card_id": cid}).status_code == 400
+
+
+def test_state_survives_restart(env):
+    client, tmp, main = env
+    r = walk_ramp(client)
+    client.post("/api/answer", json={"card_id": r["card_id"], "answer": "casa"})
+
+    import importlib
+    import sys
+    for m in ["main", "db"]:
+        sys.modules.pop(m, None)
+    import main as main2
+    from fastapi.testclient import TestClient
+
+    c2 = TestClient(main2.app)
+    st = c2.get("/api/stats").json()
+    assert st["seen"] == 1, "SRS state must survive a service restart"
+    assert st["new_today"] == 1
+
+
+def test_pipeline_rebuild_cannot_touch_progress(env):
+    """The load-bearing property of the two-database split."""
+    client, tmp, main = env
+    r = walk_ramp(client)
+    client.post("/api/answer", json={"card_id": r["card_id"], "answer": "casa"})
+    before = main.progress().execute("SELECT COUNT(*) FROM card").fetchone()[0]
+    assert before == 1
+
+    # Simulate a pipeline re-run: content.db is dropped and rebuilt from scratch.
+    (tmp / "content.db").unlink()
+    c = sqlite3.connect(tmp / "content.db")
+    c.executescript(SCHEMA_CONTENT)
+    # ...and ids come back DIFFERENT, which is exactly why cards key on strings.
+    c.execute(
+        "INSERT INTO word (id, item_key, rank, lemma, pos, gloss, glosses_json, count) "
+        "VALUES (999,'word:casa:noun',1,'casa','noun','house','[\"house\"]',100)"
+    )
+    c.commit()
+    c.close()
+
+    after = main.progress().execute("SELECT COUNT(*) FROM card").fetchone()[0]
+    assert after == before, "a content rebuild must never touch progress.db"
+
+    key = main.progress().execute("SELECT item_key FROM card").fetchone()[0]
+    assert key == "word:casa:noun", "the stable key still resolves despite the id change"
+
+
+def test_content_rebuild_is_picked_up_without_restart(env):
+    """merge.py unlinks and recreates content.db.
+
+    A cached connection would stay pinned to the deleted inode and serve the
+    OLD deck indefinitely -- no error, no crash, just silently stale content
+    for as long as the service happens to be up. This bit for real: `avere`
+    kept showing a fixed-and-rebuilt gloss's old text until the server was
+    bounced.
+    """
+    client, tmp, main = env
+    assert client.get("/health").json()["words"] == 4
+
+    (tmp / "content.db").unlink()
+    c = sqlite3.connect(tmp / "content.db")
+    c.executescript(SCHEMA_CONTENT)
+    c.execute(
+        "INSERT INTO word (item_key, rank, lemma, pos, gloss, glosses_json, count) "
+        "VALUES ('word:nuovo:adj',1,'nuovo','adj','new','[\"new\"]',100)"
+    )
+    c.execute("INSERT INTO lexicon (word) VALUES ('nuovo')")
+    c.commit()
+    c.close()
+
+    assert client.get("/health").json()["words"] == 1, "rebuild must be visible without a restart"
+    assert walk_ramp(client)["prompt"] == "new"
+    assert "nuovo" in main.lexicon(), "the stale lexicon must be dropped with the connection"
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v", "--tb=short"]))

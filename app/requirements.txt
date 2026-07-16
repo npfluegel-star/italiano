@@ -1,0 +1,28 @@
+# Runtime + test dependencies, pinned to the versions running on Nick's machine.
+#
+# Derived from app/.venv/lib/python3.12/site-packages/*.dist-info on 2026-07-15.
+# NOTE: the venv is uv-created and has NO pip, so `pip freeze` yields nothing --
+# read the dist-info directories instead if you need to re-derive this list.
+#
+# Only DIRECT dependencies are pinned here; the resolver pulls the rest
+# (anyio, click, h11, httpcore, idna, markupsafe, pydantic-core,
+# typing-extensions, ...) at the versions these require.
+#
+# The pipeline (pipeline/src/*.py) is pure stdlib and needs none of this --
+# verified by scanning every import in pipeline/src: argparse, collections,
+# concurrent.futures, json, os, pickle, pathlib, re, sqlite3, subprocess, sys,
+# unicodedata. The friend never runs the pipeline anyway; they get content.db.
+
+# --- web app ---
+fastapi==0.139.0
+uvicorn==0.51.0
+starlette==1.3.1       # main.py imports starlette.requests directly
+jinja2==3.1.6          # required by fastapi.templating.Jinja2Templates
+
+# --- scheduling ---
+fsrs==6.3.1
+pydantic==2.13.4
+
+# --- tests ---
+pytest==9.1.1
+httpx==0.28.1          # required by fastapi.testclient.TestClient

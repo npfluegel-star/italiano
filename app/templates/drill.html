@@ -1,0 +1,1511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessico — drill</title>
+<style>
+
+/* ================================================================
+   LESSICO — EN▸IT production drill
+   An Olivetti-descended desk instrument.
+
+   ONE LAW, held everywhere:
+     · anything MEASURED is rendered in a recessed, emissive display
+     · anything you TOUCH sits on the matte chassis
+   The signal amber only ever marks a measured value or the thing
+   the machine is pointing at. It is never decoration.
+   ================================================================ */
+
+:root{
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Berkeley Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --grot: "Helvetica Neue", HelveticaNeue, Helvetica, "Arial Nova", Arial, sans-serif;
+
+  /* the display is a display: it barely moves between light and dark */
+  --well:      #1E2219;
+  --well-ink:  #CBD1BB;
+  --well-dim:  #79806B;
+  --well-rule: rgba(203,209,187,.16);
+  --signal-em: #EDAF45;          /* emitted */
+  --zone:      rgba(237,175,69,.13);
+
+  --room:      #A7A69D;
+  --chassis:   #D4D3CB;
+  --raise:     #E1E0D9;
+  --sink:      #C6C5BC;
+  --ink:       #191B16;
+  --ink-2:     #5D6057;
+  --ink-3:     #8B8E83;
+  --rule:      rgba(25,27,22,.26);
+  --rule-soft: rgba(25,27,22,.12);
+  --signal:    #8A5400;          /* printed, on chassis */
+  --signal-fill:#C98D14;
+  --bevel-hi:  rgba(255,255,255,.7);
+  --bevel-lo:  rgba(25,27,22,.24);
+  --cast:      0 1px 2px rgba(0,0,0,.2), 0 14px 30px -16px rgba(0,0,0,.5);
+}
+:root[data-theme="dark"]{
+  --well:      #0A0C06;
+  --well-rule: rgba(203,209,187,.14);
+  --room:      #0C0D0B;
+  --chassis:   #202320;
+  --raise:     #2B2E29;
+  --sink:      #191B17;
+  --ink:       #E4E5DC;
+  --ink-2:     #8E9186;
+  --ink-3:     #6B6E64;
+  --rule:      rgba(228,229,220,.2);
+  --rule-soft: rgba(228,229,220,.1);
+  --signal:    #E6A73E;
+  --signal-fill:#D89B31;
+  --bevel-hi:  rgba(255,255,255,.06);
+  --bevel-lo:  rgba(0,0,0,.6);
+  --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --well:      #0A0C06;
+    --well-rule: rgba(203,209,187,.14);
+    --room:      #0C0D0B;
+    --chassis:   #202320;
+    --raise:     #2B2E29;
+    --sink:      #191B17;
+    --ink:       #E4E5DC;
+    --ink-2:     #8E9186;
+    --ink-3:     #6B6E64;
+    --rule:      rgba(228,229,220,.2);
+    --rule-soft: rgba(228,229,220,.1);
+    --signal:    #E6A73E;
+    --signal-fill:#D89B31;
+    --bevel-hi:  rgba(255,255,255,.06);
+    --bevel-lo:  rgba(0,0,0,.6);
+    --cast:      0 1px 2px rgba(0,0,0,.5), 0 14px 30px -16px rgba(0,0,0,.9);
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--room);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  padding:30px 20px 52px;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+
+.leg{
+  font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:500;
+}
+
+/* ---------------- chassis ---------------- */
+.panel{
+  width:100%;max-width:880px;
+  background:var(--chassis);
+  border-radius:3px;
+  border:1px solid var(--rule);
+  box-shadow:inset 0 1px 0 var(--bevel-hi), inset 0 -1px 0 var(--bevel-lo), var(--cast);
+  position:relative;
+}
+
+.rail{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 14px;border-bottom:1px solid var(--rule);
+}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-family:var(--grot);font-weight:700;font-size:12.5px;letter-spacing:.06em;color:var(--ink)}
+.mark .leg{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.toggle{display:flex;border:1px solid var(--rule);border-radius:2px;overflow:hidden;flex:none}
+.toggle button{
+  font:inherit;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  padding:4px 8px;background:transparent;color:var(--ink-3);border:0;cursor:pointer;
+}
+.toggle button + button{border-left:1px solid var(--rule)}
+.toggle button[aria-pressed="true"]{background:var(--raise);color:var(--ink)}
+
+/* ---------------- the display well ----------------
+   recessed, emissive, and the only place measurements live */
+.well{
+  background:var(--well);
+  color:var(--well-ink);
+  border-radius:2px;
+  box-shadow:
+    inset 0 2px 6px -1px rgba(0,0,0,.75),
+    inset 0 0 0 1px rgba(0,0,0,.5),
+    0 1px 0 var(--bevel-hi);
+}
+.well .leg{color:var(--well-dim)}
+
+.readout{
+  margin:12px;
+  display:grid;
+  grid-template-columns:1.3fr 1fr .85fr 1.15fr 1.2fr;
+}
+.cell{padding:11px 14px 10px;border-right:1px solid var(--well-rule);min-width:0}
+.cell:last-child{border-right:0}
+.val{
+  font-variant-numeric:tabular-nums;
+  font-size:28px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-top:4px;
+}
+.val small{font-size:14px;font-weight:400;opacity:.45;letter-spacing:0}
+.foot{
+  font-size:9px;letter-spacing:.05em;color:var(--well-dim);margin-top:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.cell.key .val{color:var(--signal-em)}
+.cell.key .foot{color:var(--signal-em);opacity:.62}
+
+/* 50 graduations = the intake ceiling in scheduler.py; 23 lit = today */
+.ticks{display:flex;gap:1.5px;margin-top:7px;height:9px;align-items:flex-end}
+.ticks i{flex:1;height:3px;background:var(--well-ink);opacity:.2;border-radius:.5px}
+.ticks i.on{height:9px;opacity:.75}
+
+/* ---------------- chassis body ---------------- */
+.body{padding:18px 14px 16px;position:relative}
+/* The status rail: audio toggle + state, flowed right-to-left.
+   Flex, NOT a magic offset. The state label is variable width -- IDLE(4) vs
+   LEARNING(8) -- so any fixed `right:` for a neighbour is wrong for at least
+   one state. I shipped `right:74px` and it collided; the layout has to compute
+   the gap, not me. */
+.statebar{
+  position:absolute;top:0;right:0;display:flex;align-items:stretch;
+}
+.state{
+  padding:4px 9px;
+  border-left:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  border-bottom-left-radius:2px;background:var(--raise);
+}
+/* Typographic, not an emoji. Everything on this page is 8.5-9px monospace,
+   uppercase, .16em tracking, hairline rules -- a glossy colour emoji is a
+   different design language shouting over it. The label states the CURRENT
+   state, like the rest of the instrument. tabindex=-1: the drill is
+   Enter-driven and a focusable button here would eat the keystroke. */
+.statebtn{
+  font:inherit;font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;
+  font-weight:500;padding:4px 9px;line-height:1.5;
+  border:0;border-left:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  background:var(--raise);color:var(--ink-3);cursor:pointer;
+}
+.statebtn:hover{color:var(--ink-2)}
+.statebtn[aria-pressed="true"]{color:var(--ink-3);opacity:.55}
+/* The answer is clickable to replay it -- signal that without shouting. */
+#answer{cursor:pointer}
+#answer:hover{opacity:.82}
+
+/* The one question. Two real sentences, not a form control -- he picks the
+   Italian he'd actually say, which is the thing being asked. */
+.whopick{display:flex;gap:14px;margin-top:26px}
+.whobtn{
+  flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;
+  padding:18px 20px;text-align:left;height:auto;
+}
+.whobtn .it{
+  font-family:var(--grot);font-weight:300;font-size:30px;line-height:1;
+  letter-spacing:-.03em;color:var(--ink);text-transform:none;
+}
+.whobtn:hover{background:var(--raise);border-color:var(--signal)}
+
+/* The paradigm table. Six rows, the pronoun recessed and the form the hero --
+   same law as everything else here: the Italian is what you own. */
+.para{
+  border-collapse:collapse;width:100%;max-width:430px;margin:18px 0 4px;
+  border-top:1px solid var(--rule);
+}
+.para tr{border-bottom:1px solid var(--rule-soft)}
+.para tr:last-child{border-bottom:1px solid var(--rule)}
+.para td{padding:7px 10px 8px}
+.para .who{
+  width:88px;font-size:9px;letter-spacing:.15em;text-transform:uppercase;
+  color:var(--ink-3);
+}
+.para .form{
+  font-family:var(--grot);font-weight:300;font-size:30px;line-height:1;
+  letter-spacing:-.03em;color:var(--ink);cursor:pointer;
+}
+.para tr:hover{background:var(--raise)}
+.para tr.speaking .form{box-shadow:inset 0 -3px 0 var(--signal-fill)}
+
+/* ---- the block-end screen ------------------------------------------------
+   The reward for finishing a block is seeing the Italian you now own, not a
+   statistic about it. He said it himself: "for talking in Milan I need to
+   think in italian not think in english". So the words are the hero, at
+   .gloss scale, and clicking one speaks it. */
+.spec{border-top:1px solid var(--rule);margin-top:8px}
+.spec .row:last-child{border-bottom:1px solid var(--rule)}
+.row{
+  display:grid;grid-template-columns:26px 218px 1fr auto;align-items:baseline;
+  padding:8px 10px 9px;margin:0 -10px;
+  border-bottom:1px solid var(--rule-soft);cursor:pointer;
+}
+.row:hover{background:var(--raise)}
+.row .n{font-size:9px;letter-spacing:.1em;color:var(--ink-3);
+        font-variant-numeric:tabular-nums}
+.row .it{
+  font-family:var(--grot);font-weight:300;font-size:46px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);
+  display:inline-block;justify-self:start;padding-bottom:2px;
+}
+.row .en{color:var(--ink-2);font-size:11.5px}
+.row .say{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--ink-3);opacity:0;justify-self:end;
+}
+.row:hover .say{opacity:1}
+.row.speaking .say{opacity:1;color:var(--signal)}
+.row.speaking .it{box-shadow:inset 0 -3px 0 var(--signal-fill)}
+.hear{margin-top:10px;color:var(--ink-3)}
+.sect{display:flex;align-items:center;gap:12px;margin:24px 0 2px}
+.sect .leg{color:var(--ink-2)}
+.utts{
+  display:grid;grid-template-columns:1fr 1fr;
+  border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  margin-top:8px;
+}
+.utt{padding:14px 16px 16px;border-right:1px solid var(--rule-soft);cursor:pointer}
+.utt:last-child{border-right:0}
+.utt:hover{background:var(--raise)}
+.utt .en{color:var(--ink-3);font-size:11.5px}
+.utt .it{
+  font-family:var(--grot);font-weight:300;font-size:26px;line-height:1.15;
+  letter-spacing:-.03em;color:var(--ink);margin-top:4px;
+}
+
+.tagrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chip{
+  font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;
+  padding:3px 7px;border:1px solid var(--signal);color:var(--signal);border-radius:2px;
+}
+.chip.mute{border-color:var(--rule);color:var(--ink-3);font-weight:500}
+.rank{margin-left:auto;color:var(--ink-3);font-size:9.5px;letter-spacing:.12em}
+
+.gloss{
+  font-family:var(--grot);font-weight:300;font-size:56px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);
+}
+.sub{margin-top:8px;color:var(--ink-2);font-size:11.5px}
+.sub em{font-style:normal;color:var(--ink-3);padding:0 3px}
+
+/* ---------------- input slot ---------------- */
+/* A machined slot, not a stretched form field.
+   Capped at a fixed measure rather than sized to the answer: sizing to the
+   word would leak its length for free, which is precisely what the Hint
+   button charges a card for. Fixed width keeps every rep identical and stops
+   a 5-letter word sitting in an 850px trough. */
+.slot{
+  margin-top:18px;display:inline-flex;align-items:stretch;
+  width:min(100%, 560px);
+  background:var(--sink);border:1px solid var(--rule);border-top-color:var(--bevel-lo);
+  border-radius:2px;box-shadow:inset 0 2px 5px -2px rgba(0,0,0,.4);
+  padding-left:11px;position:relative;
+}
+.slotwrap{display:block}
+.slot input{
+  flex:1;font-family:var(--grot);font-size:48px;font-weight:300;
+  letter-spacing:-.038em;line-height:1;
+  background:transparent;border:0;color:var(--ink);padding:9px 0 11px;min-width:0;
+}
+.slot input::placeholder{
+  color:var(--ink-3);opacity:.3;font-size:13px;font-family:var(--mono);
+  letter-spacing:.17em;text-transform:uppercase;
+  /* the placeholder is the machine's label, so it speaks in the machine's
+     voice and sits on the baseline -- not a ghost of the word you owe it */
+  position:relative;top:-4px;
+}
+.slot input:focus{outline:0}
+.slot > .leg{
+  padding:0 11px;border-left:1px solid var(--rule-soft);
+  display:flex;align-items:center;flex:none;
+}
+.caret{
+  position:absolute;left:11px;top:14px;width:9px;height:40px;
+  background:var(--signal-fill);pointer-events:none;
+  animation:blink 1.06s steps(1,end) infinite;
+}
+.slot:focus-within .caret{display:none}
+@keyframes blink{0%,50%{opacity:1}50.01%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.caret{animation:none;opacity:1}}
+
+/* ---------------- controls ---------------- */
+.controls{margin-top:12px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.keys{display:flex;gap:4px}
+.keys button{
+  font-family:var(--grot);font-size:14px;width:30px;height:30px;
+  background:var(--raise);color:var(--ink);border:1px solid var(--rule);border-radius:2px;
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);cursor:pointer;
+}
+.keys button:active{transform:translateY(1px);box-shadow:none}
+.act{display:flex;gap:8px;margin-left:auto}
+.btn{
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.17em;text-transform:uppercase;
+  font-weight:600;padding:9px 18px;border-radius:2px;cursor:pointer;
+  border:1px solid var(--rule);background:var(--raise);color:var(--ink-2);
+  box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.btn.go{
+  background:var(--signal-fill);border-color:rgba(0,0,0,.3);color:#16180E;
+  box-shadow:0 1px 0 rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.34);
+}
+.btn:active{transform:translateY(1px)}
+.kbd{opacity:.5;margin-left:7px;letter-spacing:0}
+
+/* ---------------- graded ---------------- */
+.verdict{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.glyph{
+  width:17px;height:17px;border-radius:50%;border:1.5px solid var(--signal);
+  display:grid;place-items:center;color:var(--signal);font-size:9px;line-height:1;flex:none;
+}
+.verdict b{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--signal);font-weight:600}
+.verdict span{color:var(--ink-2);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase}
+
+.answer{
+  font-family:var(--grot);font-weight:300;font-size:56px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);display:inline-block;position:relative;
+  padding-bottom:2px;
+}
+/* the machine points at the exact character that drifted */
+.answer u{text-decoration:none;box-shadow:inset 0 -3px 0 var(--signal-fill)}
+.pin{
+  position:absolute;top:100%;margin-top:5px;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--signal);white-space:nowrap;
+  transform:translateX(-50%);
+}
+.pin::before{content:"▲";display:block;font-size:6px;line-height:1;margin-bottom:3px;text-align:center}
+
+.diff{margin-top:38px;display:flex;gap:20px;flex-wrap:wrap;color:var(--ink-2);font-size:11.5px}
+.diff div{display:flex;gap:7px;align-items:baseline}
+.diff s{text-decoration-color:var(--ink-3);text-decoration-thickness:1px}
+.diff b{font-weight:500;color:var(--ink)}
+
+/* ---------------- the scale (a measurement → it lives in a well) ---------------- */
+.scale{margin:16px 0 0;padding:11px 13px 9px}
+.scale-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.scale-head .now{margin-left:auto;color:var(--well-dim);font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.scale-head .now b{color:var(--well-ink);font-weight:600}
+.scale svg{display:block;width:100%;height:auto;overflow:visible}
+.s-axis,.s-tick{stroke:var(--well-ink);opacity:.42;stroke-width:1}
+.s-tick.maj{opacity:.62}
+.s-lab{fill:var(--well-dim);font-family:var(--mono);font-size:8px;letter-spacing:.12em}
+.s-thr{stroke:var(--signal-em);stroke-width:1;stroke-dasharray:2 2.5}
+.s-thr-lab{fill:var(--signal-em);font-family:var(--mono);font-size:8px;letter-spacing:.13em}
+.s-zone{fill:var(--zone)}
+.s-needle{fill:var(--well-ink)}
+.s-needle-lab{fill:var(--well-ink);font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.02em}
+
+.plate{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:7px 14px;border-top:1px solid var(--rule)}
+
+@media (max-width:680px){
+  body{padding:16px 10px 36px}
+  .readout{grid-template-columns:1fr 1fr}
+  .cell{border-bottom:1px solid var(--well-rule)}
+  .cell:nth-child(2n){border-right:0}
+  .cell:last-child{grid-column:1 / -1;border-bottom:0}
+  .gloss,.answer{font-size:40px}
+  .act{margin-left:0;width:100%}
+  .btn{flex:1}
+  .diff{gap:8px;flex-direction:column;margin-top:34px}
+}
+
+
+/* ---------------- the learn on-ramp ---------------- */
+.ramp-steps{display:flex;gap:5px;align-items:center;margin-left:auto}
+.ramp-steps i{
+  width:16px;height:3px;border-radius:1px;background:var(--rule);display:block;
+}
+.ramp-steps i.on{background:var(--signal-fill)}
+.meet{
+  font-family:var(--grot);font-weight:300;font-size:56px;line-height:1;
+  letter-spacing:-.038em;color:var(--ink);
+}
+.meet .g{color:var(--signal);font-size:26px;margin-left:12px;letter-spacing:0;font-weight:400}
+.ipa{font-family:var(--mono);font-size:12px;color:var(--ink-3);margin-top:10px;letter-spacing:.04em}
+.opts{display:flex;flex-direction:column;gap:7px;margin-top:18px;max-width:560px}
+.opts button{
+  font-family:var(--grot);font-size:17px;text-align:left;padding:11px 14px;
+  background:var(--raise);color:var(--ink);border:1px solid var(--rule);border-radius:2px;
+  cursor:pointer;box-shadow:inset 0 1px 0 var(--bevel-hi);
+}
+.opts button:hover{border-color:var(--signal)}
+.opts button.right{border-color:var(--signal);background:var(--signal-fill);color:#16180E}
+.opts button.wrong{opacity:.4;text-decoration:line-through}
+.tiles{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;max-width:560px}
+.tiles button{
+  font-family:var(--grot);font-size:26px;font-weight:300;min-width:46px;height:54px;
+  background:var(--raise);color:var(--ink);border:1px solid var(--rule);border-radius:2px;
+  cursor:pointer;box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.tiles button:active{transform:translateY(1px)}
+.tiles button[disabled]{opacity:.22;pointer-events:none}
+.built{
+  margin-top:16px;min-height:70px;display:flex;align-items:center;
+  border-bottom:2px solid var(--rule);max-width:560px;
+}
+.built span{font-family:var(--grot);font-size:48px;font-weight:300;letter-spacing:-.038em}
+.built.ok{border-bottom-color:var(--signal-fill)}
+/* A letter he typed that isn't in the tiles. Without a signal, a dead keystroke
+   reads as a broken keyboard rather than a wrong letter. */
+.built.nope{animation:nudge .18s ease}
+@keyframes nudge{
+  0%,100%{transform:translateX(0)}
+  25%{transform:translateX(-3px)}
+  75%{transform:translateX(3px)}
+}
+/* The tiles are now a letter budget, not a control surface -- he types. Keep
+   them clickable (a tile is still the fastest way to fix one wrong letter) but
+   stop advertising themselves as the primary input. */
+#l-tiles button{cursor:pointer}
+.optnum{
+  font-size:8.5px;letter-spacing:.14em;color:var(--ink-3);
+  margin-right:8px;font-variant-numeric:tabular-nums;
+}
+
+/* ---------------- alert banner ---------------- */
+.alert{
+  width:100%;max-width:880px;padding:10px 14px;border-radius:3px;
+  background:#7a2323;color:#ffe9e9;font-family:var(--mono);font-size:11.5px;
+  line-height:1.5;border:1px solid #a83232;
+}
+.alert b{display:block;font-size:12.5px;margin-bottom:3px;letter-spacing:.04em}
+.alert code{background:rgba(0,0,0,.3);padding:1px 5px;border-radius:2px}
+
+/* ---------------- word bank (sentences) ---------------- */
+.bank{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;max-width:640px}
+.bank button{
+  font-family:var(--grot);font-size:17px;padding:7px 12px;
+  background:var(--raise);color:var(--ink);border:1px solid var(--rule);border-radius:2px;
+  cursor:pointer;box-shadow:0 1px 0 var(--bevel-lo), inset 0 1px 0 var(--bevel-hi);
+}
+.bank button:active{transform:translateY(1px)}
+.bank button[disabled]{opacity:.25;pointer-events:none}
+.chip.sent{border-color:var(--rule);color:var(--ink-2)}
+
+/* ---------------- live wiring (not in the mockup) ---------------- */
+[hidden]{display:none !important}
+.gloss.long{font-size:38px}
+.gloss.xlong{font-size:27px;letter-spacing:-.02em;line-height:1.12}
+.slot input.long{font-size:32px}
+.verdict.bad .glyph{border-color:var(--ink-3);color:var(--ink-3)}
+.verdict.bad b{color:var(--ink-2)}
+.answer.long{font-size:38px}
+.btn.quiet{opacity:.72}
+.done{padding:40px 14px 44px;text-align:center}
+.done .gloss{font-size:40px}
+.fade{animation:in .16s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}}
+</style>
+</head>
+<body>
+
+<!-- Only ever visible when something is actually wrong. A failing backup is
+     invisible otherwise -- it lives in a log file, and looks identical to a
+     working one until the day you need it. -->
+<div id="alert" class="alert" hidden></div>
+
+<section class="panel">
+  <div class="rail">
+    <div class="mark">
+      <b>LESSICO</b>
+      <span class="leg">EN &#9656; IT &middot; production drill</span>
+    </div>
+    <div class="toggle">
+      <button type="button" data-set="light" aria-pressed="false">Light</button>
+      <button type="button" data-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+
+  <!-- every measurement lives in the emissive well; nothing else does -->
+  <div class="well readout">
+    <div class="cell key">
+      <div class="leg">Can produce</div>
+      <div class="val" id="s-prod">&mdash;</div>
+      <div class="foot">stability &ge; <span id="s-mature">7</span>d</div>
+    </div>
+    <div class="cell">
+      <div class="leg">Seen</div>
+      <div class="val" id="s-seen">&mdash;</div>
+      <div class="foot">of <span id="s-total">&mdash;</span></div>
+    </div>
+    <div class="cell">
+      <div class="leg">Due</div>
+      <div class="val" id="s-due">&mdash;</div>
+      <div class="foot" id="s-duemin">&nbsp;</div>
+    </div>
+    <div class="cell">
+      <div class="leg">New today</div>
+      <div class="val"><span id="s-new">&mdash;</span><small>/<span id="s-allow">&mdash;</span></small></div>
+      <div class="ticks" id="s-ticks"></div>
+    </div>
+    <div class="cell">
+      <div class="leg">Retention</div>
+      <div class="val" id="s-ret">&mdash;</div>
+      <div class="foot" id="s-retfoot">no mature history yet</div>
+    </div>
+  </div>
+
+  <div class="body">
+    <!-- Off in one click, and it stays off: he studies on the train, where
+         sound is useless and rude. -->
+    <div class="statebar">
+      <button id="mute" class="statebtn leg" type="button" tabindex="-1"
+              aria-pressed="false" title="Speak the Italian on reveal">Audio</button>
+      <div class="state leg" id="state">Prompt</div>
+    </div>
+
+    <!-- ============ ASK ============ -->
+    <div id="ask">
+      <div class="tagrow">
+        <span class="chip" id="kind">New word</span>
+        <span class="chip mute" id="pos">&mdash;</span>
+        <span class="rank" id="rank"></span>
+      </div>
+      <div class="gloss" id="gloss">&hellip;</div>
+      <div class="sub" id="sub">&nbsp;</div>
+
+      <!-- you type in the display face, where the answer will appear -->
+      <div class="slot">
+        <span class="caret" id="caret"></span>
+        <input id="ans" type="text" autocomplete="off" autocorrect="off"
+               autocapitalize="off" spellcheck="false" placeholder="italiano">
+        <span class="leg">IT</span>
+      </div>
+
+      <!-- Sentences only. Type first; the bank is a fallback that costs you the
+           card, because picking from options is recognition, not retrieval. -->
+      <div class="bank" id="bank" hidden></div>
+
+      <div class="controls">
+        <div class="keys" id="keys"></div>
+        <div class="act">
+          <button class="btn" id="bankbtn" type="button" hidden>Word bank</button>
+          <button class="btn" id="hint" type="button">Hint<span class="kbd">&#8997;H</span></button>
+          <button class="btn go" id="go" type="button">Check<span class="kbd">&crarr;</span></button>
+        </div>
+      </div>
+      <div class="sub" id="hinttext" style="margin-top:10px">&nbsp;</div>
+    </div>
+
+    <!-- ============ LEARN ON-RAMP ============ -->
+    <div id="learn" hidden>
+      <div class="tagrow">
+        <span class="chip" id="l-chip">New word</span>
+        <span class="chip mute" id="l-pos">&mdash;</span>
+        <span class="ramp-steps" id="l-steps"></span>
+      </div>
+
+      <div id="l-meet" hidden>
+        <div class="meet"><span id="l-word"></span><span class="g" id="l-gloss"></span></div>
+        <div class="ipa" id="l-ipa"></div>
+        <div class="sub" id="l-extra" style="margin-top:12px">&nbsp;</div>
+        <div class="controls">
+          <div class="act">
+            <button class="btn go" id="l-got" type="button">Got it<span class="kbd">&crarr;</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="l-recog" hidden>
+        <div class="gloss" id="l-recog-word"></div>
+        <div class="sub" style="margin-top:8px">which one is it?</div>
+        <div class="opts" id="l-opts"></div>
+      </div>
+
+      <div id="l-asm" hidden>
+        <div class="gloss" id="l-asm-gloss"></div>
+        <!-- "build it" was the whole instruction, on a screen whose tiles are
+             driven by the KEYBOARD. The capability shipped; the affordance
+             didn't, so he clicked ~200 times on day one anyway and asked why he
+             couldn't type. RECOGNIZE numbers its options; this must say its
+             own. -->
+        <div class="sub" style="margin-top:8px">
+          type it &middot; <span class="leg">backspace undoes</span>
+        </div>
+        <div class="built" id="l-built"><span id="l-built-txt"></span></div>
+        <div class="tiles" id="l-tiles"></div>
+        <div class="controls">
+          <div class="act">
+            <button class="btn" id="l-undo" type="button">Undo<span class="kbd">&#9003;</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ GRADED ============ -->
+    <div id="graded" hidden>
+      <div class="verdict" id="verdict">
+        <span class="glyph" id="glyph">&check;</span>
+        <b id="vlabel"></b><span id="vnote"></span>
+      </div>
+
+      <!-- Click the answer to hear it again. The reveal speaks once on its own;
+           this is for the second listen, which is where the sound actually
+           lands. -->
+      <div class="answer" id="answer" title="Click to hear it"></div>
+
+      <div class="diff" id="diff"></div>
+
+      <div class="well scale" id="scalewrap">
+        <div class="scale-head">
+          <span class="leg">Stability</span>
+          <span class="now">next in <b id="nextin"></b></span>
+        </div>
+        <svg id="scale" viewBox="0 0 760 44" preserveAspectRatio="none" aria-hidden="true"></svg>
+      </div>
+
+      <div class="controls">
+        <div class="act">
+          <button class="btn quiet" id="override" type="button" hidden>I was right</button>
+          <button class="btn go" id="next" type="button">Next<span class="kbd">&crarr;</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ DONE ============ -->
+    <div id="done" class="done" hidden>
+      <div class="gloss">Fatto.</div>
+      <div class="sub" id="donewhy" style="margin-top:10px">
+        Today&rsquo;s intake is spent. Reviews return as they fall due.
+      </div>
+    </div>
+
+    <!-- ============ SPEAKER GENDER (asked once, before anything is taught) ==
+         Italian makes you declare it every time you say what you did. There is
+         no neutral default -- only asking, or being wrong for half the people
+         who use this. Ask with the actual Italian, not an abstract question. -->
+    <div id="who" hidden>
+      <div class="tagrow"><span class="chip">One question, once</span></div>
+      <div class="gloss" style="font-size:38px">Talking about yourself</div>
+      <div class="sub" style="margin-top:8px">
+        Italian marks who you are in the past tense. Pick the one you'd say.
+      </div>
+      <div class="whopick">
+        <button class="btn whobtn" id="who-m" type="button">
+          <span class="it">sono andato</span>
+          <span class="leg">&ldquo;I went&rdquo;</span>
+        </button>
+        <button class="btn whobtn" id="who-f" type="button">
+          <span class="it">sono andata</span>
+          <span class="leg">&ldquo;I went&rdquo;</span>
+        </button>
+      </div>
+      <div class="sub" style="margin-top:16px;color:var(--ink-3)">
+        Both are correct Italian &mdash; only one is correct about you. The other
+        is always accepted; it&rsquo;s never marked wrong.
+      </div>
+    </div>
+
+    <!-- ============ PARADIGM (teach the table before testing a cell) ======
+         A conjugation cell used to be served COLD: card 4 of day 1 was
+         `essere · presente · io`, hint `s···`, for a form never taught. You
+         don't learn `sono` alone; you learn the table. -->
+    <div id="para" hidden>
+      <div class="tagrow">
+        <span class="chip" id="p-chip">New tense</span>
+        <span class="chip mute" id="p-tense">&mdash;</span>
+      </div>
+      <div class="meet"><span id="p-lemma"></span><span class="g" id="p-gloss"></span></div>
+      <table class="para" id="p-table"></table>
+      <div class="sub" id="p-note">Read it once. The cells come back one at a time.</div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px">
+        <button class="btn go" id="p-got" type="button">Got it &crarr;</button>
+      </div>
+    </div>
+
+    <!-- ============ BLOCK COMPLETE ============
+         The closure mechanism. Duolingo's only real advantage over this app was
+         a unit with an end, and he does exactly one lesson then tests out -- the
+         bounded thing is the thing he repeats. No streak, no XP: the footer says
+         MEASURED, NOT SCORED and every number here is counted from the log. -->
+    <div id="block" hidden>
+      <div class="tagrow">
+        <span class="chip" id="b-chip">Block complete</span>
+        <span class="chip mute" id="b-count">&mdash;</span>
+        <span class="rank" id="b-free">Nothing more is asked of you</span>
+      </div>
+
+      <div class="sect">
+        <span class="leg" id="b-lead">&mdash;</span>
+        <button class="statebtn leg" id="b-all" type="button" tabindex="-1"
+                style="border-left:0;border-bottom:0;margin-left:auto">Say all</button>
+      </div>
+      <div class="spec" id="b-spec"></div>
+      <div class="hear leg" id="b-hear">Click a word to hear it &middot; then say it back</div>
+
+      <div class="sect" id="b-builtwrap" hidden>
+        <span class="leg">And you built these</span>
+      </div>
+      <div class="utts" id="b-utts" hidden></div>
+
+      <div class="row-actions" style="display:flex;gap:10px;justify-content:flex-end;
+                                      margin-top:22px">
+        <button class="btn" id="b-stop" type="button">Enough for today</button>
+        <!-- No `&crarr;` hint and no autofocus: see showBlock(). Every other
+             primary action here advertises Enter; this one must not, or the
+             reflex that finished the block immediately reopens it. -->
+        <button class="btn go" id="b-again" type="button">Another block</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="plate">
+    <span class="leg" id="plate-l">FSRS &middot; desired retention 0.90 &middot; accents forgiven, shown</span>
+    <span class="leg">Measured, not scored</span>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let card = null, t0 = 0, usedHint = false, lastId = null, MATURE = 7;
+let inflight = false;   // guards /api/answer against a double-POST; see check()
+let doneTimer = null;   // the done screen waits for the next card; see next()
+
+// Accent fold, byte-for-byte the same rule as the grader's deaccent()
+// (grading.py): NFD, drop the combining marks. Deliberately not a hand-rolled
+// à→a letter map -- a second, subtly different accent rule in a second language
+// is how `perché` ends up forgiven in one place and rejected in another.
+const fold = s => s.normalize('NFD').replace(/\p{Mn}/gu, '');
+
+// ---- speak on reveal -------------------------------------------------------
+// This app trains him to TYPE Italian. He's moving to Milan to SAY it, and
+// would otherwise arrive having built ~1,100 words of silent orthography --
+// never having heard one of them. This doesn't teach listening comprehension
+// and isn't meant to; it stops the vocabulary being learned mute.
+//
+// speechSynthesis, not word.audio: only 8 of the top 200 words have an audio
+// URL, and playing them would mean a network fetch on every card -- killing the
+// offline property that makes this work on the train. macOS ships real it_IT
+// voices (Alice, Eddy, Flo), so this is local, free, and zero-dependency.
+let mute = localStorage.getItem('mute') === '1';
+let itVoice = null;
+
+function pickVoice() {
+  // Voices load ASYNCHRONOUSLY: getVoices() is empty on first call in Chrome,
+  // so choosing one at startup silently yields the default English voice
+  // reading Italian words. Re-pick whenever the list arrives.
+  const vs = speechSynthesis.getVoices();
+  itVoice = vs.find(v => v.lang === 'it-IT' || v.lang === 'it_IT')
+         || vs.find(v => v.lang && v.lang.startsWith('it')) || null;
+}
+pickVoice();
+if (typeof speechSynthesis !== 'undefined')
+  speechSynthesis.onvoiceschanged = pickVoice;
+
+function speak(text) {
+  if (mute || !text || typeof speechSynthesis === 'undefined') return;
+  try {
+    speechSynthesis.cancel();            // don't queue up a backlog of words
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'it-IT';
+    if (itVoice) u.voice = itVoice;
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  } catch (e) { /* never let audio break the drill */ }
+}
+
+function setMute(v) {
+  mute = v;
+  localStorage.setItem('mute', v ? '1' : '0');
+  if (v && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  const b = $('mute');
+  if (b) {
+    // States its own state, like every other readout here. No icon to decode.
+    b.textContent = v ? 'Audio off' : 'Audio';
+    b.setAttribute('aria-pressed', v ? 'true' : 'false');
+    b.title = v ? 'Silent — click to speak the Italian on reveal'
+                : 'Speaking the Italian on reveal — click to silence';
+  }
+}
+
+/* ---- theme: explicit choice wins, else follow the room ---- */
+const saved = localStorage.getItem('lessico-theme');
+if (saved) document.documentElement.dataset.theme = saved;
+function syncToggle() {
+  const t = document.documentElement.dataset.theme;
+  document.querySelectorAll('.toggle button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.set === t)));
+}
+document.querySelectorAll('.toggle button').forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.set;
+  localStorage.setItem('lessico-theme', b.dataset.set);
+  syncToggle();
+});
+syncToggle();
+
+/* ---- accent keys: à è é ì ò ù, inserted at the caret ---- */
+['à','è','é','ì','ò','ù'].forEach(ch => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = ch; b.tabIndex = -1;
+  b.onclick = () => {
+    const el = $('ans'), s = el.selectionStart, e = el.selectionEnd;
+    el.value = el.value.slice(0, s) + ch + el.value.slice(e);
+    el.selectionStart = el.selectionEnd = s + 1;
+    el.focus(); fit();
+  };
+  $('keys').appendChild(b);
+});
+
+const fit = () => {
+  const el = $('ans');
+  el.classList.toggle('long', el.value.length > 14);
+};
+$('ans').addEventListener('input', fit);
+
+/* ---- the scale: log-graduated 1d..6mo, the 7d threshold is the line
+       that DEFINES the headline number, so both are one instrument ---- */
+function drawScale(days) {
+  const W = 760, X0 = 26, X1 = 734, Y = 26;
+  const lo = Math.log(1), hi = Math.log(180);
+  const x = d => X0 + (Math.log(Math.max(d, 1)) - lo) / (hi - lo) * (X1 - X0);
+  const majors = [[1,'1d'],[4,'4d'],[7,''],[30,'1mo'],[180,'6mo']];
+  let s = '';
+  s += `<rect class="s-zone" x="${x(MATURE)}" y="${Y-7}" width="${X1-x(MATURE)}" height="14"/>`;
+  s += `<line class="s-axis" x1="${X0}" y1="${Y}" x2="${X1}" y2="${Y}"/>`;
+  for (let d = 1; d <= 180; d *= 1.5)
+    s += `<line class="s-tick" x1="${x(d)}" y1="${Y}" x2="${x(d)}" y2="${Y+4}"/>`;
+  majors.forEach(([d, lab]) => {
+    s += `<line class="s-tick maj" x1="${x(d)}" y1="${Y}" x2="${x(d)}" y2="${Y+6}"/>`;
+    if (lab) s += `<text class="s-lab" x="${x(d)}" y="${Y+17}" text-anchor="middle">${lab}</text>`;
+  });
+  s += `<line class="s-thr" x1="${x(MATURE)}" y1="${Y-9}" x2="${x(MATURE)}" y2="${Y+9}"/>`;
+  s += `<text class="s-thr-lab" x="${x(MATURE)+6}" y="${Y-12}">${MATURE}d &#9656; COUNTS AS PRODUCED</text>`;
+  if (days != null) {
+    const px = x(days);
+    s += `<polygon class="s-needle" points="${px-5},${Y-8} ${px+5},${Y-8} ${px},${Y-1}"/>`;
+    const lab = days < 1 ? Math.round(days*24*60) + 'min' : days.toFixed(1) + 'd';
+    s += `<text class="s-needle-lab" x="${px}" y="${Y-13}" text-anchor="middle">${lab}</text>`;
+  }
+  $('scale').innerHTML = s;
+}
+
+async function alerts() {
+  try {
+    const a = (await (await fetch('/api/alerts')).json()).alerts || [];
+    if (!a.length) { $('alert').hidden = true; return; }
+    const x = a[0];
+    // The agent name comes from the server, which reads it from its own plist.
+    // It used to be hardcoded to `com.nick.italiano-backup`: another person's
+    // name in a shell command inside the product, and the wrong command on any
+    // machine but that one. If the server doesn't know (dev run outside
+    // launchd), say something true instead of something specific and wrong.
+    const fix = x.agent
+      ? `fix, then <code>launchctl kickstart gui/$(id -u)/${x.agent}</code>`
+      : 'fix it, then restart the backup agent';
+    $('alert').innerHTML =
+      `<b>${x.text}</b>${x.detail ? x.detail + '<br>' : ''}since ${x.since} — ${fix}`;
+    $('alert').hidden = false;
+  } catch (e) { /* an alert check must never break the drill */ }
+}
+
+async function stats() {
+  const s = await (await fetch('/api/stats')).json();
+  MATURE = s.mature_days;
+  $('s-prod').textContent = s.productive.toLocaleString();
+  $('s-mature').textContent = s.mature_days;
+  $('s-seen').textContent = s.seen.toLocaleString();
+  $('s-total').textContent = (s.total || 0).toLocaleString();
+  $('s-due').textContent = s.due;
+  $('s-duemin').textContent = s.due ? '\u2248 ' + Math.round(s.due * 8 / 60) + ' min' : '\u00a0';
+  $('s-new').textContent = s.new_today;
+  $('s-allow').textContent = s.allowance;
+  $('s-ret').innerHTML = s.retention === null
+    ? '&mdash;' : Math.round(s.retention * 100) + '<small>%</small>';
+  $('s-retfoot').textContent = s.retention === null
+    ? 'no mature history yet' : 'mature cards \u00b7 set point 90';
+  let t = '';
+  for (let i = 0; i < s.allowance; i++)
+    t += `<i class="${i < s.new_today ? 'on' : ''}"></i>`;
+  $('s-ticks').innerHTML = t;
+}
+
+function hideAll() {
+  ['ask', 'graded', 'done', 'learn', 'block', 'para', 'who', 'l-meet', 'l-recog', 'l-asm']
+    .forEach(i => { const e = $(i); if (e) e.hidden = true; });
+}
+
+/* ---- the learn on-ramp: meet -> recognize -> assemble -> (produce) ----
+   Not scheduled. A one-time introduction, so the first thing that happens to a
+   new word isn't a test he loses fifty times in a row on day one. */
+let ramp = null, built = '';
+
+function rampSteps(n, of_) {
+  let h = '';
+  for (let i = 1; i <= of_; i++) h += `<i class="${i <= n ? 'on' : ''}"></i>`;
+  $('l-steps').innerHTML = h;
+}
+
+function showLearn(r) {
+  hideAll();
+  ramp = r; built = '';
+  $('learn').hidden = false;
+  $('state').textContent = 'Learning';
+  $('l-chip').textContent = r.imported ? 'From Duolingo' : 'New word';
+  $('l-pos').textContent = r.pos + (r.gender ? ' · ' + r.gender : '');
+  $('rank').textContent = 'RANK #' + r.rank;
+  rampSteps(r.step_no, r.step_of);
+
+  if (r.step === 'meet') {
+    $('l-meet').hidden = false;
+    $('l-word').textContent = r.lemma;
+    $('l-gloss').textContent = r.gloss;
+    $('l-ipa').textContent = r.ipa || '';
+    $('l-extra').textContent = r.glosses.length > 1
+      ? 'also: ' + r.glosses.slice(1, 3).join(', ') : ' ';
+    $('l-got').focus();
+    // MEET is the one no-test exposure a word gets -- the only moment it's
+    // introduced rather than examined. If he's ever going to hear it, here.
+    speak(r.lemma);
+  } else if (r.step === 'recognize') {
+    $('l-recog').hidden = false;
+    $('l-recog-word').textContent = r.lemma;
+    $('l-opts').innerHTML = '';
+    (r.options || []).forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      // Number them, or the 1-4 shortcut is a secret.
+      b.innerHTML = `<span class="optnum">${i + 1}</span>${o}`;
+      // The option lives on a data attribute, NOT in textContent: textContent
+      // now carries the "1" prefix, so comparing it to r.gloss would never
+      // match and a wrong pick would fail to reveal the right answer.
+      b.dataset.opt = o;
+      b.onclick = () => {
+        const right = o === r.gloss;
+        b.className = right ? 'right' : 'wrong';
+        if (!right) [...$('l-opts').children].forEach(x => {
+          if (x.dataset.opt === r.gloss) x.className = 'right';
+        });
+        // A wrong pick repeats the step. Waving a failed check through would
+        // just move the failure to the SRS card a second later.
+        setTimeout(() => advance(right), right ? 260 : 1100);
+      };
+      $('l-opts').appendChild(b);
+    });
+  } else if (r.step === 'assemble') {
+    $('l-asm').hidden = false;
+    $('l-asm-gloss').textContent = r.gloss;
+    $('l-built-txt').textContent = '';
+    $('l-built').className = 'built';
+    $('l-tiles').innerHTML = '';
+    (r.tiles || []).forEach(ch => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = ch;
+      b.onclick = () => {
+        built += ch; b.disabled = true;
+        $('l-built-txt').textContent = built;
+        if (built === r.lemma) {
+          $('l-built').className = 'built ok';
+          setTimeout(() => advance(true), 320);
+        } else if (built.length >= r.lemma.length) {
+          setTimeout(() => {
+            built = ''; $('l-built-txt').textContent = '';
+            [...$('l-tiles').children].forEach(x => { x.disabled = false; });
+          }, 650);
+        }
+      };
+      $('l-tiles').appendChild(b);
+    });
+  }
+}
+
+async function advance(correct) {
+  await fetch('/api/onramp', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({item_key: ramp.item_key, correct}),
+  });
+  next();
+}
+
+async function next() {
+  usedHint = false;
+  hideAll();
+  $('hinttext').innerHTML = '&nbsp;';
+  // Disarm the hint. It's a two-press control (press once to see the price,
+  // again to pay it) -- leave it armed and the NEXT card's first press pays
+  // immediately, which is the exact bug the arming exists to fix.
+  delete $('hint').dataset.armed;
+  $('hint').innerHTML = 'Hint<span class="kbd">&#8997;H</span>';
+  const r = await (await fetch('/api/next')).json();
+  if (r.kind === 'learn') { showLearn(r); return; }
+  if (r.kind === 'ask_gender') { hideAll(); $('who').hidden = false;
+                                 $('state').textContent = 'Setup'; card = null; return; }
+  if (r.kind === 'paradigm') { showParadigm(r); return; }
+  if (r.kind === 'block_done') { showBlock(r); return; }
+  if (r.kind === 'done') {
+    $('done').hidden = false;
+    $('state').textContent = 'Idle';
+    // Say WHY it's over. "Your intake is spent" and "you hit the review cap and
+    // 200 are still due" are different facts, and confusing them is the
+    // difference between finishing and failing.
+    // FSRS learning steps are 60s/600s, so "returns as it falls due" can mean
+    // ten minutes. Saying that, and coming back on our own, is the difference
+    // between a finished session and twenty cards that silently never get their
+    // second rep.
+    const w = r.next_due_in;
+    const soon = (w !== null && w !== undefined && w < 30 * 60)
+      ? ` Next card in ${w < 60 ? 'under a minute' : Math.round(w / 60) + ' min'} —`
+        + ' this page will pick it up.'
+      : '';
+    $('donewhy').textContent = (r.reason === 'done_reviews'
+      ? 'Today’s review budget is spent. The rest keep — they come back tomorrow, '
+        + 'a little more overdue, and the schedule absorbs them.'
+      : 'Today’s intake is spent. Reviews return as they fall due.') + soon;
+    // Poll only while something is actually coming, and only while this screen
+    // is up -- a timer that outlives the screen would yank a card onto a
+    // different panel.
+    clearTimeout(doneTimer);
+    if (w !== null && w !== undefined && w < 30 * 60)
+      doneTimer = setTimeout(() => { if (!$('done').hidden) next(); },
+                             Math.max(5, Math.min(w, 600)) * 1000);
+    await stats(); return;
+  }
+  $('ask').hidden = false;
+  card = r;
+  $('state').textContent = 'Prompt';
+
+  // Sentences get the word bank; single words can't have one (you can't
+  // scramble one word into a bank) so they keep the first-letter hint.
+  const isSent = r.card_type === 'produce_sentence';
+  $('bank').hidden = true; $('bank').innerHTML = '';
+  $('bankbtn').hidden = !isSent;
+  $('hint').hidden = isSent;
+  if (isSent) {
+    // Two-press, same as the hint: the bank costs the card, so it says so
+    // before it charges. (See arm().)
+    delete $('bankbtn').dataset.armed;
+    $('bankbtn').innerHTML = 'Word bank';
+    arm($('bankbtn'),
+        'the word bank counts the card as unlearned — press again to see it',
+        'Show it?',
+        () => {
+      $('bank').hidden = false;
+      $('bankbtn').hidden = true;
+      $('hinttext').textContent = 'word bank shown — counts as unlearned';
+      $('bank').innerHTML = '';
+      r.bank.forEach(tok => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = tok; b.tabIndex = -1;
+        b.onclick = () => {
+          const el = $('ans');
+          el.value = (el.value ? el.value + ' ' : '') + tok;
+          b.disabled = true; fit(); el.focus();
+        };
+        $('bank').appendChild(b);
+      });
+    });
+  }
+
+  $('kind').textContent = r.kind === 'new'
+    ? (isSent ? 'New sentence' : 'New word') : 'Review';
+  $('pos').textContent = r.pos + (r.gender ? ' \u00b7 ' + r.gender : '');
+  $('rank').textContent = 'RANK #' + r.rank;
+  const g = $('gloss');
+  g.textContent = r.prompt;
+  g.className = 'gloss' + (r.prompt.length > 34 ? ' xlong' : r.prompt.length > 18 ? ' long' : '');
+  $('sub').textContent = r.glosses.length > 1
+    ? 'also means: ' + r.glosses.slice(1, 3).join(', ') : '\u00a0';
+  $('ans').value = ''; fit(); $('ans').focus();
+  t0 = performance.now();
+}
+
+async function check() {
+  // `inflight` is not belt-and-braces on top of the `hidden` check -- it is the
+  // only thing closing a real race. #graded isn't unhidden until the POST comes
+  // back, so two Enters inside that round-trip BOTH pass the hidden check and
+  // both POST. /api/answer is not idempotent: each call is a real FSRS review,
+  // and on the fast path (<3s -> Easy) a double-grade walks stability
+  // 8.3 -> 13.0 -> 19.9 days, pushing a word he answered once past the
+  // 14-day sentence unlock. Mashing Enter is exactly what a person does when
+  // the screen doesn't change -- which it didn't, for every card, until today.
+  if (!card || inflight || !$('graded').hidden) return;
+  // An empty box is never an answer. It was graded WRONG -> Rating.Again, i.e.
+  // a stray keystroke reset a card. Not hypothetical: the whole drill is
+  // Enter-driven, check() ends by focusing #next, so ONE extra Enter advances
+  // to the next card AND submits its empty input. Two cards died that way in
+  // the first two minutes of real use.
+  //
+  // He can still say "I don't know" -- that's what the hint is for, and taking
+  // the hint already marks the card unlearned. Silence isn't a claim.
+  if (!$('ans').value.trim()) return;
+  inflight = true;
+  let r;
+  try {
+    r = await (await fetch('/api/answer', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        card_id: card.card_id, answer: $('ans').value, used_hint: usedHint,
+        duration_ms: Math.round(performance.now() - t0),
+      })
+    })).json();
+  } finally {
+    // finally, not a trailing assignment: if the POST throws, the card must
+    // stay answerable rather than wedging the drill until a reload.
+    inflight = false;
+  }
+  lastId = card.card_id;
+
+  const LABEL = {
+    correct: ['Correct', ''],
+    correct_accent: ['Correct', '\u2014 mind the accent'],
+    correct_typo: ['Correct', '\u2014 check the spelling'],
+    wrong_word: ['Wrong word', '\u2014 that one is real, but not this'],
+    wrong: ['Not yet', ''],
+  }[r.verdict];
+
+  $('state').textContent = 'Graded';
+  $('verdict').className = 'verdict' + (r.passed ? '' : ' bad');
+  $('glyph').innerHTML = r.passed ? '&check;' : '&times;';
+  $('vlabel').textContent = LABEL[0];
+  $('vnote').textContent = LABEL[1];
+
+  const a = $('answer');
+  a.textContent = r.answer_was;
+  a.className = 'answer' + (r.answer_was.length > 14 ? ' long' : '');
+  // point at the character that drifted
+  if (r.verdict === 'correct_accent' || r.verdict === 'correct_typo') {
+    const i = [...r.answer_was].findIndex((c, k) => c !== ($('ans').value[k] || ''));
+    if (i >= 0) {
+      a.innerHTML = r.answer_was.slice(0, i) + '<u>' + r.answer_was[i] + '</u>'
+                  + r.answer_was.slice(i + 1);
+    }
+  }
+
+  // Only show "you typed" when it MEANINGFULLY differs. Comparing raw input to
+  // the canonical form strikes through a correct answer over nothing but case
+  // and a full stop -- "questo è per me" vs "Questo è per me." -- which reads
+  // as the grader marking you wrong while telling you you're right.
+  const norm = s => s.toLowerCase().replace(/[.,!?;:]/g, '').replace(/\s+/g, ' ').trim();
+  const typed = $('ans').value;
+  const bits = [];
+  if (typed && norm(typed) !== norm(r.answer_was))
+    bits.push(`<div><span class="leg">You typed</span> <s>${typed}</s></div>`);
+  bits.push(`<div><span class="leg">Means</span> <b>${r.glosses.slice(0,3).join(', ')}</b></div>`);
+  if (r.gender) bits.push(`<div><span class="leg">Gender</span> <b>${r.gender}</b></div>`);
+  $('diff').innerHTML = bits.join('');
+
+  const d = r.next_due_days;
+  const mins = d * 24 * 60;
+  $('nextin').textContent =
+      mins < 1  ? 'moments'
+    : d < 1     ? Math.round(mins) + ' min'
+    : d < 2     ? '1 day'
+                : d.toFixed(d < 10 ? 1 : 0) + ' days';
+  drawScale(r.stability);
+
+  $('ask').hidden = true; $('graded').hidden = false;
+  $('graded').classList.remove('fade'); void $('graded').offsetWidth;
+  $('graded').classList.add('fade');
+  if (!r.passed) $('override').hidden = false;
+  $('next').focus();
+  speak(r.answer_was);
+  stats();
+}
+
+$('l-got').onclick = () => advance(true);
+$('l-undo').onclick = () => {
+  built = built.slice(0, -1);
+  $('l-built-txt').textContent = built;
+  const used = [...$('l-tiles').children].filter(x => x.disabled);
+  if (used.length) used[used.length - 1].disabled = false;
+};
+
+// ---- the paradigm ----------------------------------------------------------
+let para = null;
+
+function showParadigm(r) {
+  hideAll();
+  card = null;                    // no card on screen; Enter must not grade
+  para = r;
+  $('para').hidden = false;
+  $('state').textContent = 'Learning';
+  $('p-chip').textContent = 'New tense';
+  $('p-tense').textContent = r.label;
+  $('p-lemma').textContent = r.lemma;
+  $('p-gloss').textContent = r.gloss;
+  $('p-table').innerHTML = r.cells.map(c => `
+    <tr data-say="${c.form}">
+      <td class="who">${c.who}</td>
+      <td class="form">${c.form}</td>
+    </tr>`).join('');
+  for (const tr of $('p-table').children[0].children)
+    tr.onclick = () => sayRow(tr, tr.dataset.say);
+  $('p-note').textContent =
+    `${r.cells.length} forms. Read it once — they come back one at a time.`;
+  $('p-got').focus();
+  // Speak the io-form: it anchors the pattern, and it's the one he'll say most.
+  if (r.cells.length) speak(r.cells[0].form);
+}
+
+async function pickGender(g) {
+  if (inflight) return;
+  inflight = true;
+  try { await fetch('/api/speaker', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({gender: g})}); }
+  finally { inflight = false; }
+  await next();
+}
+$('who-m').onclick = () => pickGender('m');
+$('who-f').onclick = () => pickGender('f');
+
+$('p-got').onclick = async () => {
+  if (!para || inflight) return;
+  inflight = true;
+  try { await fetch('/api/paradigm', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({key: para.key})}); }
+  finally { inflight = false; }
+  para = null;
+  await next();
+};
+
+// ---- block complete --------------------------------------------------------
+function sayRow(el, text) {
+  // The row lights up while it speaks. Without the highlight there's no link
+  // between the click and the sound, and the whole point is that he connects
+  // the SHAPE of the word to its sound and then says it back.
+  document.querySelectorAll('.row.speaking, .utt.speaking')
+          .forEach(x => x.classList.remove('speaking'));
+  if (mute) return;               // muted: no fake highlight for silence
+  el.classList.add('speaking');
+  speak(text);
+  setTimeout(() => el.classList.remove('speaking'), 900);
+}
+
+async function sayAll(words) {
+  if (mute || !words.length) return;
+  for (const w of words) {
+    const el = document.querySelector(`.row[data-say="${w}"]`);
+    if (el) sayRow(el, w);
+    await new Promise(r => setTimeout(r, 850));
+  }
+}
+
+function showBlock(r) {
+  hideAll();
+  card = null;                    // no card is on screen; Enter must not grade
+  $('block').hidden = false;
+  $('state').textContent = 'Block';
+
+  const v = r.verdicts || {};
+  const right = (v.correct || 0) + (v.correct_accent || 0);
+  const typo = v.correct_typo || 0;
+  const missed = (v.wrong || 0) + (v.wrong_word || 0);
+  $('b-count').textContent =
+    `${r.cards} cards · ${right} right${typo ? ` · ${typo} typo` : ''}` +
+    `${missed ? ` · ${missed} not yet` : ''}`;
+
+  // Prefer the 7-day words; fall back to what he produced. On day 1-2 nothing
+  // can cross 7 days unless he answers in under 3 seconds, so the closure
+  // screen used to be EMPTY on exactly the days closure matters most.
+  const matured = r.matured || [];
+  const words = matured.length ? matured : (r.produced || []);
+  const isMatured = matured.length > 0;
+  // "Crossed 7 days", NOT "you can produce these now".
+  //
+  // The readout's CAN PRODUCE is stricter: it also wants a second retrieval on a
+  // DIFFERENT day, because one sub-3-second answer scores Easy and lands at
+  // stability 8.3 on a word he saw once. So on day 1 this screen would have
+  // announced "you can produce these 6 now" directly above a readout saying
+  // CAN PRODUCE 0. It did, and I only saw it by opening the page.
+  //
+  // Two numbers on one screen disagreeing is how "MEASURED, NOT SCORED" stops
+  // being true. This says exactly what it measured; the headline keeps its own,
+  // harder claim.
+  // Say exactly which fact this is. Never call a produced word a matured one.
+  $('b-lead').textContent = !words.length
+    ? 'Nothing landed this block — they come back'
+    : isMatured
+      ? `${words.length === 1 ? 'One word' : words.length + ' words'} crossed 7 days this block`
+      : `You produced ${words.length === 1 ? 'this' : 'these ' + words.length} this block`;
+  // An honest empty state. A bad block says so -- it does not borrow last
+  // block's words to have something to show.
+  $('b-spec').innerHTML = words.map((w, i) => `
+    <div class="row" data-say="${w.lemma || w}" title="Click to hear it">
+      <span class="n">${String(i + 1).padStart(2, '0')}</span>
+      <span class="it">${w.lemma || w}</span>
+      <span class="en">${w.gloss || ''}</span>
+      <span class="say">Hear</span>
+    </div>`).join('');
+  $('b-hear').hidden = !words.length;
+  $('b-all').hidden = words.length < 2;
+
+  const built = r.sentences || [];
+  $('b-builtwrap').hidden = !built.length;
+  $('b-utts').hidden = !built.length;
+  $('b-utts').innerHTML = built.map(s => `
+    <div class="utt" data-say="${s.it}" title="Click to hear it">
+      <div class="en">“${s.en}”</div><div class="it">${s.it}</div>
+    </div>`).join('');
+
+  for (const el of document.querySelectorAll('#block [data-say]'))
+    el.onclick = () => sayRow(el, el.dataset.say);
+  $('b-all').onclick = () => sayAll(words.map(w => w.lemma || w));
+
+  $('b-free').textContent = r.reviews_left
+    ? `${r.reviews_left} still due today · they keep`
+    : 'Nothing more is asked of you';
+
+  // Deliberately NOT focused, and Enter is deliberately NOT bound here.
+  //
+  // The whole drill is Enter-driven, and check() ends by focusing #next -- so
+  // the hand that just finished card 20 is already pressing Enter. Focus this
+  // button and that reflex launches 20 more cards: the block would have no end,
+  // and the closure this screen exists to give him would be a lie he taps
+  // through. He has to CHOOSE to continue, with his hand, on purpose.
+  //
+  // The machine stopping asking IS the closure. (Enter is inert here anyway:
+  // card=null above, so the keydown handler's check() returns at its guard.)
+  stats();
+}
+
+$('b-again').onclick = async () => {
+  // Ack the boundary, then let next() do the rendering. My first version
+  // re-implemented next()'s dispatch here and called a renderAsk() that does
+  // not exist -- the `bits` bug again, in the same file, hours later. next()
+  // already knows how to show every kind of card; there is no second copy of
+  // that knowledge worth having.
+  if (inflight) return;
+  inflight = true;
+  try { await fetch('/api/block/next', {method: 'POST'}); }
+  finally { inflight = false; }
+  await next();
+};
+$('b-stop').onclick = () => {
+  hideAll();
+  $('done').hidden = false;
+  $('state').textContent = 'Idle';
+  $('donewhy').textContent =
+    'Nothing more is asked of you. The reviews keep — a day late costs hours of '
+    + 'stability, not the word.';
+};
+
+$('go').onclick = check;
+$('next').onclick = next;
+$('mute').onclick = () => setMute(!mute);
+$('answer').onclick = () => speak($('answer').textContent);
+setMute(mute);   // paint the button to match the persisted state
+// The hint costs the card -- rating_for() returns Again unconditionally when
+// usedHint is set. That's the right price: recognising the answer is not
+// retrieving it. But it used to be charged on the FIRST click, and the words
+// "counts as unlearned" only appeared AFTER, inside the hint itself. Clicking
+// once to find out what the button does silently reset the card, with no undo.
+//
+// So: the first click states the price, the second pays it. Nobody is charged
+// for a question.
+// `arm(btn, price, pay)` -- press once to see the price, again to pay it.
+// Shared by the hint and the sentence word bank because they charge the same
+// way: both set usedHint, and rating_for() then returns Again unconditionally.
+// Fixing only the hint would leave the identical trap on every sentence card
+// from ~day 14.
+function arm(btn, price, label, pay) {
+  btn.onclick = () => {
+    if (usedHint) return;                 // already paid; nothing to re-charge
+    if (btn.dataset.armed) { usedHint = true; pay(); return; }
+    btn.dataset.armed = '1';
+    btn.innerHTML = label;
+    $('hinttext').textContent = price;
+  };
+}
+
+arm($('hint'),
+    'the hint counts the card as unlearned \u2014 press again to see it',
+    'Show it?<span class="kbd">&#8997;H</span>',
+    () => {
+      $('hinttext').textContent =
+        card.hint + '  \u00b7  ' + card.length + ' letters  \u00b7  counts as unlearned';
+      $('hint').innerHTML = 'Hint shown';
+    });
+$('override').onclick = async () => {
+  await fetch('/api/override', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({card_id: lastId})
+  });
+  next();
+};
+document.addEventListener('keydown', e => {
+  // The paradigm is a read-once screen, like MEET: Enter acknowledges it.
+  if (!$('para').hidden) {
+    if (e.key === 'Enter') { e.preventDefault(); $('p-got').click(); }
+    return;
+  }
+  if (!$('learn').hidden) {
+    if (e.key === 'Enter' && !$('l-meet').hidden) { e.preventDefault(); advance(true); }
+
+    // TYPE the word. The tiles were mouse-only, which cost ~200 clicks on day
+    // one and made the one step that's supposed to rehearse PRODUCTION into a
+    // pointing exercise. He types the answer everywhere else in this app; the
+    // teaching ramp has no business being the exception. The tiles stay --
+    // they're the scaffold and the letter budget -- but the keyboard drives
+    // them.
+    if (!$('l-asm').hidden) {
+      if (e.key === 'Backspace') { e.preventDefault(); $('l-undo').click(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Single character only: ignore Shift, Tab, arrows, F-keys.
+      if ([...e.key].length !== 1) return;
+      const ch = e.key.toLowerCase();
+      e.preventDefault();
+      // Exact tile first, then the ACCENT-FOLDED one: typing `e` takes the `é`
+      // tile when no bare `e` is free.
+      //
+      // Without this the assemble step is unbuildable by keyboard for `perché`
+      // (#19), `più` (#20), `così` (#22) and `già` (#44) -- four words in the
+      // first hour. Worse than unbuildable: it silently DESTROYS the attempt.
+      // Typing `perche` takes a decoy `e`, `built.length` reaches the lemma's,
+      // the exact `built === r.lemma` compare fails, and the whole word wipes
+      // (see the assemble handler) with no explanation.
+      //
+      // Folding here and nowhere else is deliberate. `built === r.lemma` stays
+      // exact, so he still ASSEMBLES the accent correctly -- the fold only
+      // decides which tile a keystroke reaches for, which is the thing a US
+      // keyboard can't express. It matches the app's standing rule: accents are
+      // spelling, and he's optimising to talk (grading.py forgives them too).
+      const free = [...$('l-tiles').children].filter(x => !x.disabled);
+      const tile = free.find(x => x.textContent === ch)
+                || free.find(x => fold(x.textContent) === fold(ch));
+      if (tile) {
+        tile.click();
+      } else {
+        // A letter that isn't available. Say so instead of swallowing it --
+        // silence reads as a broken keyboard.
+        $('l-built').classList.remove('nope'); void $('l-built').offsetWidth;
+        $('l-built').classList.add('nope');
+      }
+      return;
+    }
+
+    // 1-4 picks an option, the way Duolingo does. Same reason: the mouse is
+    // not the input device for this app.
+    if (!$('l-recog').hidden && /^[1-4]$/.test(e.key)) {
+      e.preventDefault();
+      const b = $('l-opts').children[Number(e.key) - 1];
+      if (b && !b.className) b.click();
+      return;
+    }
+    return;
+  }
+  if (e.altKey && e.key.toLowerCase() === 'h' && !$('ask').hidden) {
+    // Whichever help is actually on screen. A sentence card hides #hint and
+    // shows #bankbtn instead, so clicking #hint unconditionally clicked a
+    // hidden button: ⌥H was a dead key on every sentence, silently. Both cost
+    // the card the same way, so both answer the same shortcut.
+    e.preventDefault();
+    const help = !$('hint').hidden ? $('hint')
+               : !$('bankbtn').hidden ? $('bankbtn') : null;
+    if (help) help.click();
+    return;
+  }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if ($('graded').hidden) check(); else next();
+});
+
+stats(); alerts(); next();
+setInterval(alerts, 300000);   // a backup can start failing mid-session
+</script>
+</body>
+</html>

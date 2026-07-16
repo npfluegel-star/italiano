@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Italiano — production drill</title>
+<style>
+  /* ─────────────────────────────────────────────────────────────
+     TWO-INK PRESS
+     black ink → English, apparatus, measurement, proof marks
+     red ink   → Italian. the language arrives in the second ink.
+     ───────────────────────────────────────────────────────────── */
+  :root {
+    --paper:   #e4e2dc;
+    --paper-2: #dedcd5;
+    --ink:     #1a1a18;
+    --red:     #cc2318;
+    --rule:    #c6c3bb;
+    --rule-2:  #d3d0c9;
+    --dim:     #8a8780;
+    --knock:   #e4e2dc;
+    --grain:   .05;
+    --grain-blend: multiply;
+
+    --f-display: Didot, "Bodoni 72", "Bodoni MT", "Didot LT STD", Georgia, serif;
+    --f-text: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --f-app: "Avenir Next Condensed", "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper:   #141412;
+      --paper-2: #1b1b18;
+      --ink:     #e4e2dc;
+      --red:     #ef3a20;
+      --rule:    #35342f;
+      --rule-2:  #2a2925;
+      --dim:     #7e7b73;
+      --knock:   #141412;
+      --grain:   .04;
+      --grain-blend: screen;
+    }
+  }
+  :root[data-theme="light"] {
+    --paper:#e4e2dc; --paper-2:#dedcd5; --ink:#1a1a18; --red:#cc2318;
+    --rule:#c6c3bb; --rule-2:#d3d0c9; --dim:#8a8780; --knock:#e4e2dc;
+    --grain:.05; --grain-blend:multiply;
+  }
+  :root[data-theme="dark"] {
+    --paper:#141412; --paper-2:#1b1b18; --ink:#e4e2dc; --red:#ef3a20;
+    --rule:#35342f; --rule-2:#2a2925; --dim:#7e7b73; --knock:#141412;
+    --grain:.04; --grain-blend:screen;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--f-text);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* paper grain — inline SVG turbulence, no external request */
+  .grain {
+    position: fixed; inset: 0; z-index: 9; pointer-events: none;
+    opacity: var(--grain);
+    mix-blend-mode: var(--grain-blend);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ── printer's marks: mockup-only state captions ───────────── */
+  .plate-mark {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 46px 48px 0;
+    display: flex; align-items: center; gap: 14px;
+    font-family: var(--f-app);
+    font-size: 10px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  .plate-mark::after {
+    content: ""; flex: 1; height: 1px; background: var(--rule-2);
+  }
+
+  .sheet {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 22px 48px 52px;
+  }
+  .sheet + .plate-mark { padding-top: 8px; }
+
+  /* ── masthead ──────────────────────────────────────────────── */
+  .masthead {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 32px; padding-bottom: 14px;
+  }
+  .wordmark {
+    font-family: var(--f-app);
+    font-size: 19px; font-weight: 600;
+    letter-spacing: .34em; text-transform: uppercase;
+    line-height: 1;
+  }
+  .wordmark-sub {
+    margin-top: 8px;
+    font-family: var(--f-app);
+    font-size: 10.5px; letter-spacing: .17em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  /* the honest number, printed as a magazine folio — not a stat card */
+  .folio { text-align: right; }
+  .folio-num {
+    font-family: var(--f-display);
+    font-size: 62px; line-height: .78; letter-spacing: -.015em;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .folio-label {
+    margin-top: 9px;
+    font-family: var(--f-app);
+    font-size: 10px; letter-spacing: .19em; text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  /* the band — Noorda. the one saturated horizontal in the layout. */
+  .band { height: 5px; background: var(--red); }
+
+  /* ── spec strip: metered counters, not printed ones ─────────── */
+  .spec {
+    display: flex; flex-wrap: wrap;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--f-app);
+    font-size: 10.5px; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  .spec > span {
+    padding: 11px 22px 11px 0;
+    margin-right: 22px;
+    border-right: 1px solid var(--rule-2);
+  }
+  .spec > span:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
+  .spec b {
+    color: var(--ink); font-weight: 600;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  /* ── the entry: a critical-edition grid.
+        margin column annotates. column rule divides. ─────────── */
+  .entry {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 0;
+    padding-top: 52px;
+    min-height: 380px;
+  }
+  .margin {
+    text-align: right;
+    padding-right: 44px;
+  }
+  /* the column rule lives on the text column, with equal air either side */
+  .col {
+    min-width: 0;
+    padding-left: 44px;
+    border-left: 1px solid var(--rule);
+  }
+
+  /* margin blocks */
+  .stamp {
+    display: inline-block;
+    padding: 4px 9px 3px;
+    background: var(--red); color: var(--knock);
+    font-family: var(--f-app);
+    font-size: 10px; letter-spacing: .19em; text-transform: uppercase;
+    font-weight: 600;
+  }
+  .stamp--ink { background: var(--ink); color: var(--knock); }
+  .margin-note {
+    margin-top: 12px;
+    font-family: var(--f-app);
+    font-size: 10.5px; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  .margin-note b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .margin-gloss {
+    margin-top: 10px;
+    font-family: var(--f-text);
+    font-style: italic;
+    font-size: 14.5px;
+    color: var(--dim);
+    line-height: 1.35;
+  }
+
+  /* the English stimulus — Iowan. anglo, warm, low contrast. */
+  .gloss {
+    font-family: var(--f-text);
+    font-size: 62px; line-height: 1.02; letter-spacing: -.018em;
+    margin: -12px 0 0;
+  }
+  .gloss-sub {
+    margin-top: 14px;
+    font-family: var(--f-text);
+    font-style: italic;
+    font-size: 17px;
+    color: var(--dim);
+  }
+  .gloss-sub .pos { font-style: normal; }
+
+  /* ── THE SIGNATURE: the printing baseline.
+        no box. you set type directly on the red rule. ────────── */
+  .slot {
+    margin-top: 34px;
+    border-bottom: 2px solid var(--red);
+  }
+  .slot input {
+    display: block; width: 100%;
+    font-family: var(--f-display);
+    font-size: 72px; line-height: 1.14;
+    color: var(--red);
+    caret-color: var(--red);
+    background: transparent;
+    border: 0; outline: none; padding: 0 0 4px; margin: 0;
+    letter-spacing: -.01em;
+  }
+  .slot input::placeholder { color: var(--rule); opacity: 1; }
+  .slot input:focus-visible { outline: none; }
+  .slot:focus-within { border-bottom-width: 3px; }
+
+  /* accent row — quiet red keys under the line */
+  .accents {
+    display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap;
+    align-items: center;
+  }
+  .accents .lab {
+    font-family: var(--f-app);
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--dim); margin-right: 8px;
+  }
+  /* a type case: one connected tray of sorts, not six UI buttons */
+  .accents .case {
+    display: flex;
+    border: 1px solid var(--rule);
+  }
+  .accents .case button {
+    font-family: var(--f-text);
+    font-size: 16px; line-height: 1;
+    width: 32px; height: 30px;
+    border: 0; border-right: 1px solid var(--rule); border-radius: 0;
+    background: transparent; color: var(--red);
+    cursor: pointer; padding: 0;
+  }
+  .accents .case button:last-child { border-right: 0; }
+  .accents .case button:hover { background: var(--paper-2); }
+  .accents .case button:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+
+  /* ── controls: printed rectangles, no pills ────────────────── */
+  .controls { display: flex; gap: 10px; margin-top: 40px; align-items: stretch; }
+  .btn {
+    font-family: var(--f-app);
+    font-size: 12px; letter-spacing: .19em; text-transform: uppercase;
+    font-weight: 600;
+    padding: 13px 26px;
+    border-radius: 0; cursor: pointer;
+    border: 1px solid var(--ink);
+    background: var(--ink); color: var(--knock);
+  }
+  .btn .ret { opacity: .5; margin-left: 9px; letter-spacing: 0; }
+  .btn--ghost { background: transparent; color: var(--ink); border-color: var(--rule); }
+  .btn--ghost:hover { border-color: var(--ink); }
+  .btn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+  /* ── feedback state ────────────────────────────────────────── */
+  .recall {
+    display: flex; align-items: baseline; gap: 12px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--rule);
+    margin-top: -12px;
+  }
+  .recall-word {
+    font-family: var(--f-text);
+    font-size: 27px; letter-spacing: -.01em;
+  }
+  .recall-pos {
+    font-family: var(--f-app);
+    font-size: 10px; letter-spacing: .19em; text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  /* the answer: printed. same optical slot as the input above. */
+  .answer {
+    font-family: var(--f-display);
+    font-size: 96px; line-height: 1.06; letter-spacing: -.015em;
+    color: var(--red);
+    margin: 30px 0 0;
+  }
+  /* proofreader's caret — black ink, the press's own mark.
+     points at the glyph whose accent was inserted. */
+  .mark { position: relative; }
+  .mark::before {
+    content: "";
+    position: absolute; left: 50%; bottom: .05em;
+    width: 11px; height: 11px;
+    transform: translateX(-50%) rotate(45deg);
+    border-left: 1.5px solid var(--ink);
+    border-top: 1.5px solid var(--ink);
+  }
+  .answer-note {
+    margin-top: 34px;
+    font-family: var(--f-text);
+    font-style: italic;
+    font-size: 17px;
+    color: var(--dim);
+  }
+  .answer-note .pos { font-style: normal; }
+  .answer-note .sep { color: var(--rule); font-style: normal; padding: 0 4px; }
+
+  /* ── colophon ──────────────────────────────────────────────── */
+  /* outer holds the page margins; the rule lives on the inner box so it
+     aligns exactly with the sheet's other rules */
+  .colophon {
+    max-width: 920px; margin: 0 auto;
+    padding: 0 48px 60px;
+  }
+  .colophon-in {
+    display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+    border-top: 1px solid var(--rule-2);
+    padding-top: 14px;
+    font-family: var(--f-app);
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--dim);
+  }
+  .colophon-in kbd {
+    font-family: var(--f-app); font-size: 10px; letter-spacing: .1em;
+    color: var(--ink);
+  }
+
+  /* ── narrow ────────────────────────────────────────────────── */
+  @media (max-width: 800px) {
+    .plate-mark, .sheet, .colophon { padding-left: 22px; padding-right: 22px; }
+    .masthead { flex-direction: column; align-items: flex-start; gap: 22px; }
+    .folio { text-align: left; }
+    .folio-num { font-size: 50px; }
+    .entry {
+      grid-template-columns: 1fr;
+      gap: 22px; padding-top: 32px; min-height: 0;
+    }
+    .margin {
+      text-align: left; padding-right: 0;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 20px;
+    }
+    .col { padding-left: 0; border-left: 0; }
+    .margin-gloss { max-width: 34ch; }
+    .gloss { font-size: 42px; margin-top: 0; }
+    .slot input { font-size: 46px; }
+    .answer { font-size: 60px; }
+    .recall { margin-top: 0; }
+    .controls { margin-top: 30px; }
+  }
+  @media (max-width: 420px) {
+    .gloss { font-size: 34px; }
+    .slot input { font-size: 38px; }
+    .answer { font-size: 48px; }
+    .controls { flex-wrap: wrap; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<!-- ══════════ STATE 1 — PROMPT ══════════ -->
+<div class="plate-mark">State 1 · prompt</div>
+<div class="sheet">
+
+  <div class="masthead">
+    <div>
+      <div class="wordmark">Italiano</div>
+      <div class="wordmark-sub">Production drill · Session 03 · 14 luglio</div>
+    </div>
+    <div class="folio">
+      <div class="folio-num">412</div>
+      <div class="folio-label">Words you can produce</div>
+    </div>
+  </div>
+
+  <div class="band"></div>
+
+  <div class="spec">
+    <span><b>1,240</b> seen</span>
+    <span><b>87</b> due</span>
+    <span><b>23/50</b> new today</span>
+    <span><b>91%</b> retention</span>
+  </div>
+
+  <div class="entry">
+    <div class="margin">
+      <span class="stamp">New word</span>
+      <div class="margin-note">Rank <b>31</b></div>
+      <div class="margin-gloss">First seen today. No recall history.</div>
+    </div>
+
+    <div class="col">
+      <h1 class="gloss">however</h1>
+      <div class="gloss-sub"><span class="pos">adv</span> · also: but, though</div>
+
+      <div class="slot">
+        <label for="it" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">Italian</label>
+        <input id="it" type="text" value="pero" autocomplete="off" autocorrect="off"
+               autocapitalize="off" spellcheck="false" autofocus>
+      </div>
+
+      <div class="accents">
+        <span class="lab">Accents</span>
+        <div class="case">
+          <button type="button" tabindex="-1">à</button>
+          <button type="button" tabindex="-1">è</button>
+          <button type="button" tabindex="-1">é</button>
+          <button type="button" tabindex="-1">ì</button>
+          <button type="button" tabindex="-1">ò</button>
+          <button type="button" tabindex="-1">ù</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn" type="button">Check <span class="ret">↵</span></button>
+        <button class="btn btn--ghost" type="button">Hint</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ STATE 2 — RESPONSE ══════════ -->
+<div class="plate-mark">State 2 · response</div>
+<div class="sheet">
+
+  <div class="masthead">
+    <div>
+      <div class="wordmark">Italiano</div>
+      <div class="wordmark-sub">Production drill · Session 03 · 14 luglio</div>
+    </div>
+    <div class="folio">
+      <div class="folio-num">413</div>
+      <div class="folio-label">Words you can produce</div>
+    </div>
+  </div>
+
+  <div class="band"></div>
+
+  <div class="spec">
+    <span><b>1,241</b> seen</span>
+    <span><b>87</b> due</span>
+    <span><b>24/50</b> new today</span>
+    <span><b>91%</b> retention</span>
+  </div>
+
+  <div class="entry">
+    <div class="margin">
+      <span class="stamp stamp--ink">Correct</span>
+      <div class="margin-gloss">Mind the accent — you set <i>pero</i>, a pear tree.</div>
+    </div>
+
+    <div class="col">
+      <div class="recall">
+        <span class="recall-word">however</span>
+        <span class="recall-pos">adv</span>
+      </div>
+
+      <div class="answer">per<span class="mark">ò</span></div>
+
+      <div class="answer-note">
+        <span class="pos">adv</span><span class="sep">·</span>however, but<span class="sep">·</span>next in 4 days
+      </div>
+
+      <div class="controls">
+        <button class="btn" type="button">Next <span class="ret">↵</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="colophon">
+  <div class="colophon-in">
+    <span>Composed in Didot &amp; Iowan Old Style</span>
+    <span><kbd>↵</kbd> check &nbsp;·&nbsp; <kbd>⌥H</kbd> hint &nbsp;·&nbsp; <kbd>esc</kbd> skip</span>
+  </div>
+</div>
+
+</body>
+</html>

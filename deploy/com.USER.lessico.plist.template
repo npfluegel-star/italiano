@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  GENERATED FILE - do not edit the copy in ~/Library/LaunchAgents.
+  Edit deploy/com.USER.lessico.plist.template and re-run ./install.sh.
+
+  Always-on so studying is a bookmark, not a terminal command.
+
+  Port 8780: fits the 87xx local-service convention, and clears both
+  :4000 (llm-gateway) and the 8766-8772 Ambient block.
+
+  Placeholders substituted by install.sh:
+    __LABEL__  launchd label, derived from $(whoami)
+    __REPO__   absolute path of the repo checkout
+    __HOME__   absolute path of $HOME
+
+  reload:  launchctl kickstart -k gui/$(id -u)/__LABEL__
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/app/.venv/bin/uvicorn</string>
+    <string>main:app</string>
+    <string>--host</string><string>127.0.0.1</string>
+    <string>--port</string><string>8780</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__REPO__/app</string>
+
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- launchd's default PATH lacks /opt/homebrew/bin -->
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>ITALIANO_DATA</key>
+    <string>__REPO__/data</string>
+    <!-- The app renders this into the backup-failure banner. Hardcoding a label
+         put another user's name into a shell command inside the product. -->
+    <key>LESSICO_BACKUP_AGENT</key>
+    <string>__LABEL__-backup</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Lessico/app.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Lessico/app.err.log</string>
+</dict>
+</plist>

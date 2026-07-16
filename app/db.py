@@ -1,0 +1,93 @@
+"""Connections to content.db (regenerable) and progress.db (precious).
+
+Follows the ambient/brain/store convention: raw stdlib sqlite3, schema applied
+idempotently via executescript, WAL + foreign_keys + busy_timeout pragmas,
+Row factory.
+
+The two databases are deliberately separate connections rather than one ATTACHed
+handle, because the asymmetry is the point: the pipeline may drop and rebuild
+content.db at any time, and nothing it does should be able to reach progress.db.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from pathlib import Path
+
+DATA_DIR = Path(os.environ.get("ITALIANO_DATA", Path.home() / "italiano" / "data"))
+CONTENT_DB = DATA_DIR / "content.db"
+PROGRESS_DB = DATA_DIR / "progress.db"
+
+_PROGRESS_SCHEMA = (Path(__file__).parent / "schema_progress.sql").read_text()
+
+
+def _apply_pragmas(conn: sqlite3.Connection) -> None:
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
+
+
+def content_inode() -> int | None:
+    """Identity of the content file, so a rebuild underneath us is detectable."""
+    try:
+        return CONTENT_DB.stat().st_ino
+    except FileNotFoundError:
+        return None
+
+
+def connect_content() -> sqlite3.Connection:
+    """Open content.db read-only.
+
+    The pipeline drops and recreates this file. A cached connection would keep
+    an fd on the DELETED inode and serve stale content forever -- silently, and
+    for as long as the service happened to be up. Callers pair this with
+    content_inode() to notice the swap and reconnect.
+    """
+    if not CONTENT_DB.exists():
+        raise FileNotFoundError(
+            f"{CONTENT_DB} missing -- run the pipeline first (pipeline/src/merge.py)"
+        )
+    conn = sqlite3.connect(f"file:{CONTENT_DB}?mode=ro", uri=True, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 5000;")
+    return conn
+
+
+# Columns added to progress.db AFTER it first shipped. The schema file uses
+# CREATE TABLE IF NOT EXISTS, which is correct for a fresh database and a silent
+# no-op for an existing one -- so a column added to the .sql file NEVER reaches
+# the only database that can't be rebuilt. It would fail at runtime, on his
+# machine, mid-session, on a table holding weeks of irreplaceable SRS state.
+#
+# (name, table, DDL). Idempotent: applied only when the column is absent.
+_MIGRATIONS = [
+    ("blocks_ack", "day", "ALTER TABLE day ADD COLUMN blocks_ack INTEGER NOT NULL DEFAULT 0"),
+    # Each pool counts its own intake. `new_introduced` counts WORDS only now,
+    # so the interleave can't be driven off it -- see _pick_next.
+    ("conj_introduced", "day",
+     "ALTER TABLE day ADD COLUMN conj_introduced INTEGER NOT NULL DEFAULT 0"),
+    ("sent_introduced", "day",
+     "ALTER TABLE day ADD COLUMN sent_introduced INTEGER NOT NULL DEFAULT 0"),
+]
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for col, table, ddl in _MIGRATIONS:
+        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            conn.execute(ddl)
+    conn.commit()
+
+
+def connect_progress() -> sqlite3.Connection:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(PROGRESS_DB, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    _apply_pragmas(conn)
+    conn.executescript(_PROGRESS_SCHEMA)
+    _migrate(conn)
+    conn.commit()
+    if PROGRESS_DB.exists():
+        PROGRESS_DB.chmod(0o600)
+    return conn
