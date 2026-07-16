@@ -144,6 +144,63 @@ class TestAccentLessonNotPunishment:
         assert not (r.note and "takes the accent" in (r.note or ""))
 
 
+class TestNearMissRating:
+    """Decision (Nick): one wrong token on an otherwise-correct sentence keeps
+    the card (Rating.Hard), it doesn't reset it (Again) -- a full reset for a
+    single slip on a sentence he clearly knew is the Duolingo feeling the widen
+    pass existed to kill. TWO or more errors still reset. The diagnosed weakness
+    gets its own drill regardless (Phase 2 remediation).
+
+    The honesty guard lives elsewhere: a near-miss is still NOT `passed` (it
+    shows the correction and does not count as producible on the Milan Set), so
+    the readiness number can't inflate on it. This is only about the schedule.
+    """
+
+    LEXS = LEX | {"ho", "sono", "andato", "andata", "casa", "scuola", "a"}
+
+    def test_grade_sentence_counts_a_single_error(self):
+        r = grade_sentence("ho andato a casa", "sono andato a casa", lexicon=self.LEXS)
+        assert not r.passed
+        assert r.error_count == 1, "one wrong token -> count 1"
+
+    def test_grade_sentence_counts_two_errors(self):
+        r = grade_sentence("ho andata a casa", "sono andato a casa", lexicon=self.LEXS)
+        assert r.error_count == 2, "aux + agreement -> count 2"
+
+    def test_correct_sentence_has_zero_errors(self):
+        r = grade_sentence("sono andato a casa", "sono andato a casa", lexicon=self.LEXS)
+        assert r.passed and (r.error_count in (0, None))
+
+    def test_word_count_mismatch_is_not_a_near_miss(self):
+        # Wrong NUMBER of words is structural, not a one-token slip -> not softened.
+        r = grade_sentence("sono a casa", "sono andato a casa", lexicon=self.LEXS)
+        assert r.error_count is None, "word-count mismatch must not read as 1 error"
+
+    def test_single_error_is_hard_not_again(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        assert rating_for(Verdict.WRONG_WORD, error_count=1) == Rating.Hard
+        assert rating_for(Verdict.WRONG, error_count=1) == Rating.Hard
+
+    def test_two_errors_still_reset(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        assert rating_for(Verdict.WRONG_WORD, error_count=2) == Rating.Again
+
+    def test_word_card_without_count_is_unchanged(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        # word cards pass no error_count -> the old Again behavior stands.
+        assert rating_for(Verdict.WRONG_WORD) == Rating.Again
+        assert rating_for(Verdict.WRONG) == Rating.Again
+
+    def test_wordbank_overrides_near_miss(self):
+        from scheduler import rating_for
+        from fsrs import Rating
+        # reaching for the bank is still Again even on a single-token miss.
+        assert rating_for(Verdict.WRONG, used_wordbank=True, error_count=1) == Rating.Again
+
+
 class TestPrimitives:
     def test_levenshtein(self):
         assert levenshtein("casa", "cosa") == 1

@@ -155,7 +155,8 @@ _VERDICT_RATING = {
 }
 
 
-def rating_for(verdict: Verdict, used_wordbank: bool = False, fast: bool = False) -> Rating:
+def rating_for(verdict: Verdict, used_wordbank: bool = False, fast: bool = False,
+               error_count: int | None = None) -> Rating:
     if used_wordbank:
         # The plan is explicit: reaching for the word bank marks the card
         # unlearned. Recognising the answer among options is not retrieval.
@@ -163,6 +164,15 @@ def rating_for(verdict: Verdict, used_wordbank: bool = False, fast: bool = False
     r = _VERDICT_RATING[verdict]
     if fast and r == Rating.Good:
         return Rating.Easy
+    # Near-miss softening (sentences only): exactly ONE wrong token on an
+    # otherwise-correct sentence keeps the card as Hard instead of a full reset.
+    # He clearly knew the sentence; a single slip shouldn't wipe it. TWO+ errors,
+    # a word-count mismatch (error_count None), or a word card (also None) still
+    # reset. The diagnosed weakness gets its own drill regardless. A near-miss is
+    # still not `passed`, so it never counts as producible -- the schedule
+    # softens, the readiness number does not.
+    if r == Rating.Again and error_count == 1:
+        return Rating.Hard
     return r
 
 

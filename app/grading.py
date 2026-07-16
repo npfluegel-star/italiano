@@ -78,6 +78,10 @@ class Result:
     verdict: Verdict
     correction: str | None = None
     note: str | None = None
+    # For sentences: how many tokens were wrong. None for word cards and for
+    # word-count mismatches (a structural miss, not a one-token slip). Exactly 1
+    # is a near-miss -- the scheduler softens it to Hard instead of a full reset.
+    error_count: int | None = None
 
     @property
     def passed(self) -> bool:
@@ -216,23 +220,35 @@ def grade_sentence(answer: str, target: str, alternates=(), lexicon=None) -> Res
 
     at, tt = a.split(), t.split()
     if len(at) != len(tt):
+        # Wrong NUMBER of words is a structural miss, not a one-token slip, so
+        # error_count stays None -- it is never softened to a near-miss.
         return Result(Verdict.WRONG, correction=target,
                       note=f"{len(at)} words, expected {len(tt)}")
 
+    # Count ALL failing tokens (no short-circuit) so a single-token near-miss can
+    # be told apart from a sentence he really can't produce. The returned verdict
+    # is still the FIRST failure (same message as before); error_count is the new
+    # signal the scheduler reads to soften exactly-one to Hard.
     worst = Verdict.CORRECT
+    errors = 0
+    first_fail = None
     for got, want in zip(at, tt):
         r = grade(got, want, lexicon=lexicon)
-        if r.verdict == Verdict.WRONG_WORD:
-            return Result(Verdict.WRONG_WORD, correction=target,
-                          note=f"'{got}' is a word, but not the one here")
-        if r.verdict == Verdict.WRONG:
-            return Result(Verdict.WRONG, correction=target)
-        if r.verdict == Verdict.CORRECT_TYPO:
+        if r.verdict in (Verdict.WRONG_WORD, Verdict.WRONG):
+            errors += 1
+            if first_fail is None:
+                first_fail = (r.verdict, got)
+        elif r.verdict == Verdict.CORRECT_TYPO:
             worst = Verdict.CORRECT_TYPO
         elif r.verdict == Verdict.CORRECT_ACCENT and worst == Verdict.CORRECT:
             worst = Verdict.CORRECT_ACCENT
+    if errors:
+        v, got = first_fail
+        note = (f"'{got}' is a word, but not the one here"
+                if v == Verdict.WRONG_WORD else None)
+        return Result(v, correction=target, note=note, error_count=errors)
     note = None if worst == Verdict.CORRECT else worst.value
     if worst == Verdict.CORRECT_ACCENT:
         note = _accent_lesson(a, t) or note
     return Result(worst, correction=target if worst != Verdict.CORRECT else None,
-                  note=note)
+                  note=note, error_count=0)

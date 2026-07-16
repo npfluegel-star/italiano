@@ -987,7 +987,8 @@ def api_answer(a: Answer, bg: BackgroundTasks):
     grader = grade_sentence if card_row['card_type'] == 'produce_sentence' else grade
     res = grader(a.answer, target, alternates=alts, lexicon=lexicon())
     fast = bool(a.duration_ms and a.duration_ms < 3000)
-    rating = rating_for(res.verdict, used_wordbank=a.used_hint, fast=fast)
+    rating = rating_for(res.verdict, used_wordbank=a.used_hint, fast=fast,
+                        error_count=res.error_count)
 
     fcard = row_to_card(card_row)
     before = json.dumps(fcard.to_dict())

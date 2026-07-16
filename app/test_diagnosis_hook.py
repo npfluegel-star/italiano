@@ -122,5 +122,51 @@ def test_the_wiring_fires_through_the_real_api(env):
         f"the API path didn't record the aux diagnosis: {classes}"
 
 
+def _seed_sentence_card(main, cid_key="sent:209"):
+    import datetime as dt
+    p = main.progress()
+    due = (dt.datetime.now(dt.UTC) - dt.timedelta(days=1)).isoformat()
+    last = (dt.datetime.now(dt.UTC) - dt.timedelta(days=8)).isoformat()
+    p.execute("INSERT INTO card (item_key, card_type, state, step, stability, "
+              "difficulty, due, last_review) VALUES "
+              "(?, 'produce_sentence', 2, 0, 10.0, 5.0, ?, ?)", (cid_key, due, last))
+    p.commit()
+    return p.execute("SELECT id FROM card WHERE item_key=?", (cid_key,)).fetchone()["id"]
+
+
+def test_single_token_error_is_scheduled_hard_not_reset(env):
+    """Phase 2, through the real API: 'Ho andato fino a casa.' for 'Sono andato
+    fino a casa.' is ONE wrong token (ho/sono). Nick's call: keep the card as
+    Hard (rating 2), don't reset it to Again (rating 1). Verified end to end.
+    """
+    from starlette.testclient import TestClient
+    main = env
+    cid = _seed_sentence_card(main)
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer",
+                        json={"card_id": cid, "answer": "Ho andato fino a casa."})
+        assert r.status_code == 200
+        assert r.json()["passed"] is False, "a wrong answer still shows as wrong"
+    rating = main.progress().execute(
+        "SELECT rating FROM review WHERE card_id=? ORDER BY id DESC LIMIT 1", (cid,)
+    ).fetchone()["rating"]
+    assert rating == 2, f"single-token near-miss must be Hard (2), got {rating}"
+
+
+def test_two_token_errors_still_reset(env):
+    """Two errors (ho/sono + andata/andato) is not a near-miss -> Again (1)."""
+    from starlette.testclient import TestClient
+    main = env
+    cid = _seed_sentence_card(main)
+    with TestClient(main.app) as client:
+        r = client.post("/api/answer",
+                        json={"card_id": cid, "answer": "Ho andata fino a casa."})
+        assert r.status_code == 200
+    rating = main.progress().execute(
+        "SELECT rating FROM review WHERE card_id=? ORDER BY id DESC LIMIT 1", (cid,)
+    ).fetchone()["rating"]
+    assert rating == 1, f"two errors must still reset to Again (1), got {rating}"
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v", "--tb=short"]))
