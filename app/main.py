@@ -1156,6 +1156,74 @@ def api_stats():
     }
 
 
+class MilanAnswer(BaseModel):
+    session: str
+    en: str
+    answer: str
+    duration_ms: int | None = None
+
+
+def _milan_sentence(c, en: str):
+    return c.execute(
+        "SELECT id, item_key, kind, it, it_f, en, focus FROM sentence WHERE en=?",
+        (en,)).fetchone()
+
+
+@app.get("/milan", response_class=HTMLResponse)
+def milan_page(request: Request):
+    return templates.TemplateResponse(request, "milan.html", {})
+
+
+@app.post("/api/milan/start")
+def api_milan_start():
+    """Begin a cold test. The session id groups this run's results; nothing is
+    written until he answers, so opening the page costs nothing."""
+    total = len(milan_set.held_out_keys())
+    # URL-safe session id (no '+'/':' that a query string would mangle): the id
+    # travels as a query param on every /next and /summary call.
+    session = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%f")
+    return {"session": session, "total": total}
+
+
+@app.get("/api/milan/next")
+def api_milan_next(session: str):
+    """The next held-out sentence he hasn't answered this session, or the
+    readiness summary when the set is exhausted. Order is the committed key
+    order, so a resumed session picks up where it left off."""
+    c, p = content(), progress()
+    answered = {r["sentence_key"] for r in p.execute(
+        "SELECT sentence_key FROM milan_result WHERE session=?", (session,))}
+    keys = sorted(milan_set.held_out_keys())
+    for en in keys:
+        if en not in answered:
+            return {"en": en, "done": len(answered), "total": len(keys)}
+    return {"finished": True, "readiness": milan_set.readiness(p, session)}
+
+
+@app.get("/api/milan/summary")
+def api_milan_summary(session: str):
+    """Readiness for whatever's been answered this session -- used by 'Stop &
+    score', which can fire before the set is exhausted."""
+    return {"readiness": milan_set.readiness(progress(), session)}
+
+
+@app.post("/api/milan/answer")
+def api_milan_answer(m: MilanAnswer):
+    """Grade a cold answer with the REAL grader and record it. No FSRS, no card
+    state -- the Milan Set is a measurement, not a lesson, and it must never
+    contaminate the deck it's measuring."""
+    c, p = content(), progress()
+    r = _milan_sentence(c, m.en)
+    if not r:
+        return JSONResponse({"error": "not a held-out sentence"}, status_code=404)
+    target, alts = _sentence_accepts(c, r, _speaker(p) or "m")
+    res = grade_sentence(m.answer, target, alternates=alts, lexicon=lexicon())
+    milan_set.record_result(p, m.en, res.verdict.value, m.duration_ms, m.session)
+    return {"passed": res.passed, "verdict": res.verdict.value,
+            "clean": res.verdict.value in ("correct", "correct_accent"),
+            "correct": target, "note": res.note}
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request, "drill.html", {"stats": api_stats()})

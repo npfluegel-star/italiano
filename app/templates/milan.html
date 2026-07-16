@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessico — Milan Set</title>
+<style>
+/* The Milan Set cold test. Same instrument as the drill (drill.html) -- same
+   law: MEASURED values glow in a recessed well, things you TOUCH sit on the
+   matte chassis. The held-out sentences are never trained, so this screen only
+   ever MEASURES -- readiness (% he can produce cold) and speed. */
+:root{
+  --mono: ui-monospace,"SF Mono",SFMono-Regular,"Berkeley Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  --grot:"Helvetica Neue",HelveticaNeue,Helvetica,"Arial Nova",Arial,sans-serif;
+  --well:#1E2219;--well-ink:#CBD1BB;--well-dim:#79806B;--well-rule:rgba(203,209,187,.16);
+  --signal-em:#EDAF45;--room:#A7A69D;--chassis:#D4D3CB;--raise:#E1E0D9;--sink:#C6C5BC;
+  --ink:#191B16;--ink-2:#5D6057;--ink-3:#8B8E83;--rule:rgba(25,27,22,.26);
+  --rule-soft:rgba(25,27,22,.12);--signal:#8A5400;--signal-fill:#C98D14;
+  --bevel-hi:rgba(255,255,255,.7);--bevel-lo:rgba(25,27,22,.24);
+  --cast:0 1px 2px rgba(0,0,0,.2),0 14px 30px -16px rgba(0,0,0,.5);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --well:#0A0C06;--well-rule:rgba(203,209,187,.14);--room:#0C0D0B;--chassis:#202320;
+  --raise:#2B2E29;--sink:#191B17;--ink:#E4E5DC;--ink-2:#8E9186;--ink-3:#6B6E64;
+  --rule:rgba(228,229,220,.2);--rule-soft:rgba(228,229,220,.1);--signal:#E6A73E;
+  --signal-fill:#D89B31;--bevel-hi:rgba(255,255,255,.06);--bevel-lo:rgba(0,0,0,.6);
+  --cast:0 1px 2px rgba(0,0,0,.5),0 14px 30px -16px rgba(0,0,0,.9);
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--room);color:var(--ink);font-family:var(--mono);font-size:13px;
+  line-height:1.45;-webkit-font-smoothing:antialiased;padding:30px 20px 52px;
+  display:flex;flex-direction:column;align-items:center;gap:14px;min-height:100vh}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.leg{font-size:9px;letter-spacing:.17em;text-transform:uppercase;color:var(--ink-3);font-weight:500}
+.panel{width:100%;max-width:880px;background:var(--chassis);border-radius:3px;
+  border:1px solid var(--rule);box-shadow:inset 0 1px 0 var(--bevel-hi),inset 0 -1px 0 var(--bevel-lo),var(--cast);position:relative}
+.rail{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 14px;border-bottom:1px solid var(--rule)}
+.mark{display:flex;align-items:baseline;gap:9px;min-width:0}
+.mark b{font-weight:700;letter-spacing:.02em}
+.mark .leg{color:var(--signal)}
+.well{background:var(--well);color:var(--well-ink);border-radius:2px;margin:12px;
+  box-shadow:inset 0 2px 6px -1px rgba(0,0,0,.75),inset 0 0 0 1px rgba(0,0,0,.5),0 1px 0 var(--bevel-hi)}
+.well .leg{color:var(--well-dim)}
+.readout{display:grid;grid-template-columns:1fr 1fr 1fr}
+.cell{padding:14px 16px;border-right:1px solid var(--well-rule)}
+.cell:last-child{border-right:0}
+.val{font-variant-numeric:tabular-nums;font-size:30px;font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-top:6px}
+.val small{font-size:14px;font-weight:400;opacity:.45}
+.foot{font-size:9px;letter-spacing:.05em;color:var(--well-dim);margin-top:5px}
+.cell.key .val{color:var(--signal-em)}
+.cell.key .foot{color:var(--signal-em);opacity:.62}
+.body{padding:22px 16px 20px}
+.promptwell{background:var(--well);color:var(--well-ink);border-radius:2px;padding:20px 18px;
+  box-shadow:inset 0 2px 6px -1px rgba(0,0,0,.75),inset 0 0 0 1px rgba(0,0,0,.5)}
+.prompt{font-family:var(--grot);font-size:30px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin-top:8px}
+.slot{margin-top:18px;display:flex;align-items:stretch;width:min(100%,560px);background:var(--sink);
+  border:1px solid var(--rule);border-top-color:var(--bevel-lo);border-radius:2px;
+  box-shadow:inset 0 2px 5px -2px rgba(0,0,0,.4);padding-left:11px}
+.slot input{flex:1;font-family:var(--grot);font-size:40px;font-weight:300;letter-spacing:-.038em;
+  line-height:1;background:transparent;border:0;color:var(--ink);padding:11px 0 13px;min-width:0}
+.slot input::placeholder{color:var(--ink-3);opacity:.3;font-size:13px;font-family:var(--mono);
+  letter-spacing:.17em;text-transform:uppercase;position:relative;top:-2px}
+.slot input:focus{outline:0}
+.slot > .leg{padding:0 11px;border-left:1px solid var(--rule-soft);display:flex;align-items:center;flex:none}
+.controls{margin-top:14px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.act{display:flex;gap:8px;margin-left:auto}
+.btn{font-family:var(--mono);font-size:9.5px;letter-spacing:.17em;text-transform:uppercase;font-weight:600;
+  padding:9px 18px;border-radius:2px;cursor:pointer;border:1px solid var(--rule);background:var(--raise);
+  color:var(--ink-2);box-shadow:0 1px 0 var(--bevel-lo),inset 0 1px 0 var(--bevel-hi)}
+.btn.go{background:var(--signal-fill);border-color:rgba(0,0,0,.3);color:#16180E;
+  box-shadow:0 1px 0 rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.34)}
+.btn:active{transform:translateY(1px)}
+.kbd{opacity:.5;margin-left:7px;letter-spacing:0}
+.verdict{display:flex;align-items:center;gap:9px;margin:2px 0 10px}
+.glyph{width:17px;height:17px;border-radius:50%;border:1.5px solid var(--signal);
+  display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--signal)}
+.verdict.bad .glyph{border-color:#9A3B2A;color:#9A3B2A}
+.vlabel{font-size:9px;letter-spacing:.17em;text-transform:uppercase;font-weight:600}
+.corr{font-family:var(--grot);font-size:24px;font-weight:300;margin-top:4px}
+.sub{font-size:11px;color:var(--ink-2);margin-top:8px;max-width:60ch}
+.hint{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin-top:4px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="panel">
+  <div class="rail">
+    <div class="mark"><b>LESSICO</b><span class="leg">Milan Set · cold test</span></div>
+    <a class="leg" href="/" style="text-decoration:none;color:var(--ink-3)">▸ drill</a>
+  </div>
+
+  <!-- INTRO -->
+  <div class="body" id="intro">
+    <span class="leg">Held out of training — measures what you can produce cold</span>
+    <div class="prompt" style="color:var(--ink)">Milan readiness check</div>
+    <p class="sub">100 sentences you have never drilled and never will. Answer as many as
+      you like in one sitting — it stops whenever you do. Nothing here touches your deck;
+      it only measures. Two numbers come out: how many you can produce cleanly, and how
+      fast. Speed matters — in Milan, a pause is when they switch to English.</p>
+    <div class="controls"><div class="act"><button class="btn go" id="begin">Begin<span class="kbd">↵</span></button></div></div>
+  </div>
+
+  <!-- TEST -->
+  <div class="body" id="test" hidden>
+    <div class="promptwell">
+      <span class="leg">Say it in Italian · <span id="progress">1 / 100</span></span>
+      <div class="prompt" id="en">—</div>
+    </div>
+    <div class="slotwrap">
+      <label class="slot"><input id="ans" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" placeholder="italiano"><span class="leg">IT</span></label>
+    </div>
+    <div class="controls">
+      <span class="hint">type it · ↵ to grade</span>
+      <div class="act">
+        <button class="btn" id="stop">Stop &amp; score</button>
+        <button class="btn go" id="submit">Answer<span class="kbd">↵</span></button>
+      </div>
+    </div>
+    <!-- reveal after grading -->
+    <div id="reveal" hidden style="margin-top:16px;border-top:1px solid var(--rule);padding-top:14px">
+      <div class="verdict" id="vd"><span class="glyph" id="glyph">✓</span><span class="vlabel" id="vlabel"></span></div>
+      <div class="corr" id="corr"></div>
+      <div class="hint" id="vnote"></div>
+      <div class="controls"><div class="act"><button class="btn go" id="next">Next<span class="kbd">↵</span></button></div></div>
+    </div>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="body" id="summary" hidden>
+    <span class="leg">Milan readiness — measured, not scored</span>
+    <div class="well" style="margin:12px 0 0"><div class="readout">
+      <div class="cell key"><span class="leg">Produced cleanly</span><div class="val" id="s-clean">—</div><div class="foot" id="s-clean-foot">of answered</div></div>
+      <div class="cell"><span class="leg">Median speed</span><div class="val" id="s-speed">—<small> s</small></div><div class="foot">per sentence</div></div>
+      <div class="cell"><span class="leg">Answered</span><div class="val" id="s-n">—</div><div class="foot">this session</div></div>
+    </div></div>
+    <p class="sub" id="s-note">A clean production is a right answer with no wrong word — a
+      typo that merely passed doesn't count here. Run it again next week; the same set,
+      never trained, is the honest measure of whether you'd reach for Italian in Milan.</p>
+    <div class="controls"><div class="act"><a class="btn" href="/">▸ back to drill</a><button class="btn go" id="again">Run again<span class="kbd">↵</span></button></div></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let session = null, total = 0, cur = null, t0 = 0;
+
+async function start(){
+  const r = await (await fetch('/api/milan/start', {method:'POST'})).json();
+  session = r.session; total = r.total;
+  $('intro').hidden = true; $('summary').hidden = true; $('test').hidden = false;
+  await nextSentence();
+}
+
+async function nextSentence(){
+  $('reveal').hidden = true;
+  const r = await (await fetch('/api/milan/next?session=' + encodeURIComponent(session))).json();
+  if (r.finished){ return showSummary(r.readiness); }
+  cur = r.en;
+  $('en').textContent = r.en;
+  $('progress').textContent = (r.done + 1) + ' / ' + r.total;
+  $('ans').value = ''; $('ans').disabled = false; $('submit').disabled = false;
+  $('ans').focus();
+  t0 = performance.now();
+}
+
+async function submit(){
+  const answer = $('ans').value.trim();
+  if (!answer) return;
+  $('submit').disabled = true; $('ans').disabled = true;
+  const dur = Math.round(performance.now() - t0);
+  const r = await (await fetch('/api/milan/answer', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({session, en: cur, answer, duration_ms: dur})})).json();
+  const vd = $('vd'), clean = r.clean;
+  vd.className = 'verdict' + (clean ? '' : ' bad');
+  $('glyph').textContent = clean ? '✓' : '×';
+  $('vlabel').textContent = clean ? 'Clean' : (r.passed ? 'Passed — but not clean' : 'Not yet');
+  $('corr').textContent = r.correct;
+  $('vnote').textContent = r.note && r.note !== 'accents' ? r.note : '';
+  $('reveal').hidden = false;
+  $('next').focus();
+}
+
+function showSummary(rd){
+  $('test').hidden = true; $('summary').hidden = false;
+  if (!rd || !rd.n){ $('s-clean').textContent = '—'; $('s-n').textContent = '0'; return; }
+  $('s-clean').innerHTML = Math.round(rd.clean_pct) + '<small> %</small>';
+  $('s-clean-foot').textContent = 'of ' + rd.n + ' answered';
+  $('s-speed').innerHTML = (rd.median_latency_ms/1000).toFixed(1) + '<small> s</small>';
+  $('s-n').textContent = rd.n;
+  $('again').focus();
+}
+
+$('begin').onclick = start;
+$('submit').onclick = submit;
+$('next').onclick = nextSentence;
+$('stop').onclick = async () => {
+  const r = await (await fetch('/api/milan/summary?session=' + encodeURIComponent(session))).json();
+  showSummary(r.readiness);
+};
+$('again').onclick = start;
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (!$('intro').hidden) start();
+  else if (!$('reveal').hidden) nextSentence();
+  else if (!$('test').hidden) submit();
+  else if (!$('summary').hidden) start();
+});
+</script>
+</body>
+</html>
