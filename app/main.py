@@ -20,6 +20,7 @@ from starlette.requests import Request
 from pydantic import BaseModel
 
 import db
+import milan_set
 import onramp
 import scheduler as scheduler_mod
 from grading import Verdict, grade, grade_sentence
@@ -373,6 +374,23 @@ def _is_imported(p, item_key) -> bool:
 SENTENCE_UNLOCK_STABILITY = 14.0
 
 
+_milan_held_out: set[str] | None = None
+
+
+def _held_out_keys() -> set[str]:
+    """The Milan-Set held-out prompts, loaded once.
+
+    These sentences are the uncontaminated readiness probe; letting even one
+    into the SRS rotation would train the very set that's meant to measure
+    transfer, quietly destroying the metric. So they are excluded from
+    introduction here, at the single choke point that mints sentence cards.
+    """
+    global _milan_held_out
+    if _milan_held_out is None:
+        _milan_held_out = milan_set.held_out_keys()
+    return _milan_held_out
+
+
 def _new_sentence(p, c):
     """Introduce a sentence for a word whose production card has matured."""
     ready = [r["item_key"] for r in p.execute(
@@ -387,7 +405,12 @@ def _new_sentence(p, c):
         f"SELECT s.id, s.item_key, s.kind, s.it, s.en, s.focus, w.rank, w.lemma "
         f"FROM sentence s JOIN word w ON w.item_key = s.item_key "
         f"WHERE s.item_key IN ({qs}) ORDER BY w.rank, s.kind", ready).fetchall()
+    held_out = _held_out_keys()
     for r in rows:
+        # Never introduce a Milan-Set sentence -- it's a held-out readiness
+        # probe, not training material.
+        if r["en"] in held_out:
+            continue
         key = f"sent:{r['id']}"
         if key in seen:
             continue

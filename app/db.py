@@ -75,6 +75,23 @@ _MIGRATIONS = [
     # survives and this flag records the retraction.
     ("overridden", "review",
      "ALTER TABLE review ADD COLUMN overridden INTEGER NOT NULL DEFAULT 0"),
+    # The Milan Set cold-test results. A NEW TABLE, so unlike the columns above
+    # the schema file's CREATE TABLE IF NOT EXISTS would in fact create it on
+    # the live progress.db too -- but it's listed here as well so the two paths
+    # never diverge and a fresh install and an upgraded one end up identical.
+    # Sentinel column is `sentence_key`: absent iff the table is absent, so this
+    # runs exactly once. The (col, table, ddl) tuple is reused verbatim; only
+    # the DDL happens to be a CREATE rather than an ALTER.
+    ("sentence_key", "milan_result",
+     "CREATE TABLE milan_result ("
+     "  id INTEGER PRIMARY KEY,"
+     "  sentence_key TEXT NOT NULL,"
+     "  ts TEXT NOT NULL DEFAULT (datetime('now')),"
+     "  session TEXT NOT NULL,"
+     "  verdict TEXT NOT NULL,"
+     "  clean INTEGER NOT NULL,"
+     "  duration_ms INTEGER"
+     ")"),
 ]
 
 

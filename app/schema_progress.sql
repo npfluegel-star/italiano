@@ -102,6 +102,22 @@ CREATE TABLE IF NOT EXISTS known_import (
     added_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- The Milan Set cold test. ~100 sentences held out of training forever (keyed
+-- on the stable English prompt, see milan_set.py); a weekly cold pass over them
+-- measures TRANSFER, the honest predictor of whether he speaks in Milan. One
+-- row per answer. `clean` is 1 ONLY for correct / correct_accent -- a typo that
+-- merely "passed" the scheduler is not producible, and the readiness number
+-- must not inflate on it. `session` groups one weekly run.
+CREATE TABLE IF NOT EXISTS milan_result (
+    id           INTEGER PRIMARY KEY,
+    sentence_key TEXT NOT NULL,           -- the en prompt string
+    ts           TEXT NOT NULL DEFAULT (datetime('now')),
+    session      TEXT NOT NULL,           -- groups one weekly test run
+    verdict      TEXT NOT NULL,           -- grader verdict
+    clean        INTEGER NOT NULL,        -- 1 iff CORRECT or CORRECT_ACCENT
+    duration_ms  INTEGER
+);
+
 -- The learn on-ramp. A new word walks Meet -> Recognize -> Assemble -> Produce
 -- once, then enters the SRS at production. Without this, first exposure to a
 -- word is a test you fail -- fine for the testing effect, brutal on day one
