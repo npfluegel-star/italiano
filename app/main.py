@@ -1074,18 +1074,15 @@ def api_answer(a: Answer):
             and card_row["card_type"] in ("produce_sentence", "conjugate")):
         teach = _teach_and_store(c, p, cur.lastrowid, a.answer, target)
     # Word cards: a wrong but REAL word (the cosa/casa confusion the grader flags
-    # WRONG_WORD, never a typo) -- clear it by showing what HE wrote means, beside
-    # the target. That's the whole lesson of a wrong-word miss, and words are the
-    # one card type the diagnosis engine doesn't cover.
-    elif (card_row["card_type"] == "produce_word"
-          and res.verdict == Verdict.WRONG_WORD and normalize(a.answer)):
-        typed = normalize(a.answer)
-        tw = c.execute("SELECT gloss FROM word WHERE lemma=?", (typed,)).fetchone()
-        mine = f" ({tw['gloss']})" if tw and tw["gloss"] else ""
-        want = f" ({glosses[0]})" if glosses else ""
-        teach = [{"class": "word", "label": "Word", "rule": None,
-                  "text": f"You wrote “{typed}”{mine} — the word here is "
-                          f"“{target}”{want}."}]
+    # WRONG_WORD, never a typo). The lesson is just what HE wrote means -- so
+    # enrich the "you typed" line with it inline (see the UI) rather than a whole
+    # teach panel that would only re-state the correction already on screen.
+    typed_gloss = None
+    if (card_row["card_type"] == "produce_word"
+            and res.verdict == Verdict.WRONG_WORD and normalize(a.answer)):
+        tw = c.execute("SELECT gloss FROM word WHERE lemma=?",
+                       (normalize(a.answer),)).fetchone()
+        typed_gloss = tw["gloss"] if tw and tw["gloss"] else None
     # Only WORDS count against the word budget.
     #
     # This counted every new card, so the 50/day ceiling was 50 CARDS: ~12 went
@@ -1125,6 +1122,10 @@ def api_answer(a: Answer):
         "stability": round(vals["stability"], 2) if vals["stability"] else None,
         # Why it was wrong, in plain language -- so a miss teaches, not just drills.
         "teach": teach,
+        # The meaning of a wrong-but-real word he typed (cosa -> "thing"), shown
+        # inline on the "you typed" line to clear the confusion without a
+        # duplicate panel. None unless it was a wrong_word he confused.
+        "typed_gloss": typed_gloss,
     }
 
 

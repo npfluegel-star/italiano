@@ -356,10 +356,10 @@ def test_wrong_word_teaches_the_confusion(env):
     with TestClient(main.app) as client:
         r = client.post("/api/answer", json={"card_id": cid, "answer": "cosa"}).json()
     assert r["passed"] is False
-    teach = r.get("teach") or []
-    assert teach and teach[0]["class"] == "word", f"no word-confusion teaching: {teach}"
-    txt = teach[0]["text"].lower()
-    assert "cosa" in txt and "casa" in txt, f"the confusion isn't cleared: {teach}"
+    # The confusion is cleared inline: the meaning of what he typed comes back,
+    # shown on the "you typed" line -- NOT a duplicate teach panel.
+    assert (r.get("typed_gloss") or "").strip(),         f"no meaning for the wrong word he typed: {r.get('typed_gloss')!r}"
+    assert (r.get("teach") or []) == [], "a word confusion must not add a teach panel"
 
 
 def test_a_far_wrong_word_teaches_nothing_extra(env):
@@ -382,4 +382,4 @@ def test_a_far_wrong_word_teaches_nothing_extra(env):
     cid = p.execute("SELECT id FROM card WHERE item_key=?", (row["item_key"],)).fetchone()["id"]
     with TestClient(main.app) as client:
         r = client.post("/api/answer", json={"card_id": cid, "answer": "zzzzzz"}).json()
-    assert r["passed"] is False and (r.get("teach") or []) == []
+    assert r["passed"] is False and (r.get("teach") or []) == [] and not r.get("typed_gloss")

@@ -381,6 +381,8 @@ body{
 .diff{margin-top:38px;display:flex;gap:20px;flex-wrap:wrap;color:var(--ink-2);font-size:11.5px}
 .diff div{display:flex;gap:7px;align-items:baseline}
 .diff s{text-decoration-color:var(--ink-3);text-decoration-thickness:1px}
+/* the meaning of a wrong-but-real word, inline after it on the "you typed" line */
+.diff .mean{color:var(--ink-3);font-style:italic}
 .diff b{font-weight:500;color:var(--ink)}
 
 /* ---------------- the scale (a measurement → it lives in a well) ---------------- */
@@ -1227,8 +1229,13 @@ async function check() {
   const norm = s => s.toLowerCase().replace(/[.,!?;:]/g, '').replace(/\s+/g, ' ').trim();
   const typed = $('ans').value;
   const bits = [];
-  if (typed && norm(typed) !== norm(r.answer_was))
-    bits.push(`<div><span class="leg">You typed</span> <s>${typed}</s></div>`);
+  if (typed && norm(typed) !== norm(r.answer_was)) {
+    // If he typed a real but WRONG word, name what it means right here -- that's
+    // the whole lesson of the cosa/casa confusion, and it belongs on this line,
+    // not in a second panel that repeats it.
+    const m = r.typed_gloss ? ` <span class="mean">(${r.typed_gloss})</span>` : '';
+    bits.push(`<div><span class="leg">You typed</span> <s>${typed}</s>${m}</div>`);
+  }
   bits.push(`<div><span class="leg">Means</span> <b>${r.glosses.slice(0,3).join(', ')}</b></div>`);
   if (r.gender) bits.push(`<div><span class="leg">Gender</span> <b>${r.gender}</b></div>`);
   $('diff').innerHTML = bits.join('');
