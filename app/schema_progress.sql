@@ -46,7 +46,12 @@ CREATE TABLE IF NOT EXISTS review (
     -- history, so "I was actually right" can only be applied exactly by
     -- rewinding to the pre-review state and re-folding with Good. Without
     -- this, an override leaves difficulty inflated by a review we retracted.
-    card_before_json TEXT
+    card_before_json TEXT,
+    -- Set when he overrode "I was actually right". The rating is re-folded to
+    -- Good and stability_after updated, but `verdict` KEEPS the grader's
+    -- original call -- this flag is how a later pass finds the rows the grader
+    -- got wrong, instead of them being erased.
+    overridden    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_review_ts   ON review(ts);

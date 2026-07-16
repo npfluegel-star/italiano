@@ -258,8 +258,14 @@ def test_override_rewinds_exactly(env):
     after_ov = p.execute("SELECT difficulty FROM card WHERE id=?", (cid,)).fetchone()[0]
     assert after_ov < after_fail, "override must rewind the penalty, not stack on top of it"
 
-    v = p.execute("SELECT verdict, rating FROM review ORDER BY id DESC LIMIT 1").fetchone()
-    assert v["verdict"] == "override" and v["rating"] == 3
+    # The rating is re-folded to Good, but the grader's ORIGINAL verdict must
+    # survive -- overwriting it destroys the one record of what the grader got
+    # wrong, on exactly the rows a later pass most wants to mine.
+    v = p.execute("SELECT verdict, rating, overridden FROM review ORDER BY id DESC LIMIT 1").fetchone()
+    assert v["rating"] == 3, "override re-folds to Good"
+    assert v["overridden"] == 1, "the retraction must be flagged"
+    assert v["verdict"] == "wrong_word", \
+        f"the grader's original verdict must survive the override, got {v['verdict']!r}"
 
     assert client.post("/api/override", json={"card_id": cid}).status_code == 400
 

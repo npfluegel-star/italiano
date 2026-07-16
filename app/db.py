@@ -69,6 +69,12 @@ _MIGRATIONS = [
      "ALTER TABLE day ADD COLUMN conj_introduced INTEGER NOT NULL DEFAULT 0"),
     ("sent_introduced", "day",
      "ALTER TABLE day ADD COLUMN sent_introduced INTEGER NOT NULL DEFAULT 0"),
+    # An override used to overwrite review.verdict with the literal "override",
+    # destroying the grader's original call on exactly the rows where it was
+    # wrong -- the rows a later pass most wants to mine. Now the original verdict
+    # survives and this flag records the retraction.
+    ("overridden", "review",
+     "ALTER TABLE review ADD COLUMN overridden INTEGER NOT NULL DEFAULT 0"),
 ]
 
 

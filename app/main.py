@@ -1029,7 +1029,7 @@ def api_override(o: Override):
     ).fetchone()
     if not last:
         return JSONResponse({"error": "no review to override"}, status_code=400)
-    if last["verdict"] == "override":
+    if last["overridden"]:
         return JSONResponse({"error": "already overridden"}, status_code=400)
 
     from fsrs import Card, Rating
@@ -1046,9 +1046,11 @@ def api_override(o: Override):
         (vals["state"], vals["step"], vals["stability"], vals["difficulty"],
          vals["due"], vals["last_review"], o.card_id),
     )
+    # Keep the grader's original verdict; the point of logging the override is
+    # to preserve WHAT it got wrong. Re-fold the rating to Good, flag it.
     p.execute(
-        "UPDATE review SET rating=?, verdict=?, stability_after=? WHERE id=?",
-        (int(Rating.Good), "override", vals["stability"], last["id"]),
+        "UPDATE review SET rating=?, stability_after=?, overridden=1 WHERE id=?",
+        (int(Rating.Good), vals["stability"], last["id"]),
     )
     p.commit()
     return {"ok": True, "next_due_days": round(
