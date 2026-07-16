@@ -7,7 +7,7 @@ confusion rather than correcting it.
 
 import pytest
 
-from grading import Verdict, grade, levenshtein, normalize, typo_budget
+from grading import Verdict, grade, grade_sentence, levenshtein, normalize, typo_budget
 
 # A small stand-in lexicon. In the app this is loaded from content.db.
 LEX = {
@@ -108,6 +108,40 @@ class TestWrongWordNotTypo:
         # NOT hand out credit.
         r = grade("cosa", "casa", lexicon=None)
         assert not r.passed
+
+
+class TestAccentLessonNotPunishment:
+    """The one accent collision that actually recurs in the deck: `è` (is) vs
+    `e` (and), in 257 sentences. Measured: every conjugation collision is
+    present-vs-passato-remoto (untaught), so a stray grave there is a keystroke,
+    not an error -- forgiving is right. But `è`->`e` changes the meaning of the
+    sentence, and today it's forgiven SILENTLY.
+
+    Decision (Nick): teach it, don't punish it. It still PASSES -- he isn't
+    marked wrong for a keystroke on a sentence he knew (that's the Duolingo
+    reset the widen pass existed to kill) -- but the silence is replaced with a
+    one-line note so he learns the distinction.
+    """
+
+    def test_dropped_grave_on_e_still_passes(self):
+        r = grade_sentence("questo e per me", "questo è per me", lexicon=LEX)
+        assert r.passed, "he knew the sentence; a dropped grave must not reset it"
+
+    def test_dropped_grave_on_e_carries_a_lesson(self):
+        r = grade_sentence("questo e per me", "questo è per me", lexicon=LEX)
+        assert r.note and "è" in r.note and "e" in r.note, \
+            f"the silence should become a lesson, got note={r.note!r}"
+
+    def test_correct_sentence_has_no_lesson(self):
+        r = grade_sentence("questo è per me", "questo è per me", lexicon=LEX)
+        assert r.verdict == Verdict.CORRECT
+        assert not (r.note and "takes the accent" in (r.note or ""))
+
+    def test_ordinary_accent_slip_gets_no_e_lesson(self):
+        # caffe/caffè is not a meaning-distinguishing pair -- no lecture.
+        r = grade_sentence("vorrei un caffe", "vorrei un caffè", lexicon=LEX)
+        assert r.passed
+        assert not (r.note and "takes the accent" in (r.note or ""))
 
 
 class TestPrimitives:

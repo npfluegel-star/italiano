@@ -1160,7 +1160,13 @@ async function check() {
   $('verdict').className = 'verdict' + (r.passed ? '' : ' bad');
   $('glyph').innerHTML = r.passed ? '&check;' : '&times;';
   $('vlabel').textContent = LABEL[0];
-  $('vnote').textContent = LABEL[1];
+  // A meaning-bearing accent (è vs e) sends back a specific lesson instead of
+  // the generic "accents" sentinel. Show it -- that's the whole point of not
+  // forgiving it silently: he keeps the pass AND learns the distinction.
+  $('vnote').textContent =
+    (r.verdict === 'correct_accent' && r.note && r.note !== 'accents')
+      ? '— ' + r.note
+      : LABEL[1];
 
   const a = $('answer');
   a.textContent = r.answer_was;

@@ -30,6 +30,40 @@ WS = re.compile(r"\s+")
 # confusable near-miss rather than just a wrong answer.
 CONFUSABLE_DISTANCE = 2
 
+# Accents are forgiven (see the module docstring), but a handful of Italian
+# accents don't mark stress -- they mark a DIFFERENT WORD. Dropping the grave on
+# `è` (is) leaves `e` (and); the sentence still "passes" because he plainly knew
+# it and we never reset a card over a keystroke, but the silence is wasteful.
+# For these pairs we keep the pass and attach a one-line lesson instead. Measured
+# against the real deck: `è` alone is in 257 sentences; the rest are a handful.
+# Keyed on the ACCENTED form; the value is shown on reveal.
+ACCENT_LESSONS = {
+    "è":  'è (is) takes the accent — e means "and"',
+    "dà": 'dà (gives) takes the accent — da means "from/by"',
+    "sì": 'sì (yes) takes the accent — si is the reflexive "oneself"',
+    "là": 'là (there) takes the accent — la means "the/her"',
+    "lì": 'lì (there) takes the accent — li means "them"',
+    "né": 'né (nor) takes the accent — ne means "of it"',
+    "sé": 'sé (oneself) takes the accent — se means "if"',
+}
+
+
+def _accent_lesson(answer: str, target: str) -> str | None:
+    """A lesson if the learner dropped a meaning-bearing accent, else None.
+
+    Only fires when a target token is one of ACCENT_LESSONS and the aligned
+    answer token is its deaccented collision -- i.e. he actually wrote the OTHER
+    word. A correctly-accented answer, or an ordinary slip like caffe/caffè,
+    returns None (no lecture).
+    """
+    at, tt = normalize(answer).split(), normalize(target).split()
+    if len(at) != len(tt):
+        return None
+    for got, want in zip(at, tt):
+        if want in ACCENT_LESSONS and got != want and got == deaccent(want):
+            return ACCENT_LESSONS[want]
+    return None
+
 
 class Verdict(str, Enum):
     CORRECT = "correct"
@@ -177,7 +211,8 @@ def grade_sentence(answer: str, target: str, alternates=(), lexicon=None) -> Res
         if a == acc:
             return Result(Verdict.CORRECT)
         if deaccent(a) == deaccent(acc):
-            return Result(Verdict.CORRECT_ACCENT, correction=target, note="accents")
+            return Result(Verdict.CORRECT_ACCENT, correction=target,
+                          note=_accent_lesson(a, acc) or "accents")
 
     at, tt = a.split(), t.split()
     if len(at) != len(tt):
@@ -196,5 +231,8 @@ def grade_sentence(answer: str, target: str, alternates=(), lexicon=None) -> Res
             worst = Verdict.CORRECT_TYPO
         elif r.verdict == Verdict.CORRECT_ACCENT and worst == Verdict.CORRECT:
             worst = Verdict.CORRECT_ACCENT
+    note = None if worst == Verdict.CORRECT else worst.value
+    if worst == Verdict.CORRECT_ACCENT:
+        note = _accent_lesson(a, t) or note
     return Result(worst, correction=target if worst != Verdict.CORRECT else None,
-                  note=None if worst == Verdict.CORRECT else worst.value)
+                  note=note)
