@@ -195,6 +195,44 @@ class TestOnRamp:
                 .fetchone()["step"] == "done"
 
 
+class TestRampedWordIsNotStarved:
+    """A word whose ramp is DONE but whose produce card wasn't minted must get
+    that card AHEAD of due reviews. It used to be minted only by the new-word
+    scan, which runs AFTER the review loop -- so whenever a review was due (an
+    Again card from any wrong answer is due immediately) the mint was starved,
+    the fully-taught word sat in limbo with no card, and seen/new_today froze at
+    the last count. Found live: 5 words ramped, 0 produce cards, dashboard at 50."""
+
+    def test_ramped_word_mints_its_card_before_a_due_review(self, env):
+        client, tmp, main = env
+        p = main.progress()
+        # casa (rank 1): fully ramped, but NO produce card yet.
+        p.execute("INSERT INTO onramp (item_key, step) VALUES ('word:casa:noun','done')")
+        # caffè: a review that is due right now.
+        p.execute("INSERT INTO card (item_key, card_type, state, stability, difficulty, due) "
+                  "VALUES ('word:caffè:noun','produce_word',2,10,5,?)",
+                  ("2020-01-01T00:00:00+00:00",))
+        p.commit()
+        r = client.get("/api/next").json()
+        assert r["kind"] == "new" and r.get("prompt") == "house", \
+            f"the ramped word was starved by the review: got {r.get('kind')}"
+        assert p.execute("SELECT 1 FROM card WHERE item_key='word:casa:noun' "
+                         "AND card_type='produce_word'").fetchone(), "card was not minted"
+
+    def test_only_one_card_is_minted_at_a_time(self, env):
+        # Two ramped-but-unminted words -> still only ONE unanswered card exists
+        # (the single-orphan invariant); the second mints on the next tick.
+        client, tmp, main = env
+        p = main.progress()
+        p.execute("INSERT INTO onramp (item_key, step) VALUES ('word:casa:noun','done')")
+        p.execute("INSERT INTO onramp (item_key, step) VALUES ('word:caffè:noun','done')")
+        p.commit()
+        client.get("/api/next")
+        orphans = p.execute("SELECT COUNT(*) c FROM card WHERE state=0 AND due IS NULL")\
+                   .fetchone()["c"]
+        assert orphans == 1, f"{orphans} unanswered cards -- should mint one at a time"
+
+
 class TestQueueCannotLoseCards:
     """Two ways the queue silently ate cards. Both found by an adversarial audit,
     both invisible to the suite, both live in the running app."""

@@ -699,6 +699,35 @@ def _pick_next():
         p.execute("DELETE FROM card WHERE id=?", (pending["id"],))   # stale content
         p.commit()
 
+    # A word whose ramp is DONE but has no production card yet -> mint ONE (in
+    # rank order) and serve it, BEFORE the review loop below. The new-word scan
+    # further down also mints these, but it sits AFTER reviews, so whenever a
+    # review is due (an Again card from any wrong answer is due immediately, so:
+    # always, mid-session) the scan was starved -- a fully-taught word got no
+    # card and 'seen'/'new today' froze at the last count. One at a time keeps the
+    # single-unanswered-card invariant; _onramp_pending above still finishes the
+    # rest of the block's ramp first, so the meet/recognize/assemble/produce
+    # interleave holds.
+    ramped = [r[0] for r in p.execute(
+        "SELECT item_key FROM onramp WHERE step='done' AND item_key NOT LIKE 'conj:%' "
+        "AND item_key NOT IN (SELECT item_key FROM card WHERE card_type='produce_word')"
+    )]
+    if ramped:
+        marks = ",".join("?" * len(ramped))
+        wr = c.execute(
+            f"SELECT * FROM word WHERE item_key IN ({marks}) ORDER BY rank LIMIT 1",
+            ramped).fetchone()
+        if wr:
+            cur = p.execute("INSERT INTO card (item_key, card_type, state) "
+                            "VALUES (?, 'produce_word', 0)", (wr["item_key"],))
+            p.commit()
+            card = p.execute("SELECT * FROM card WHERE id=?", (cur.lastrowid,)).fetchone()
+            return card, wr, "new"
+        # onramp rows whose lemma a rebuild dropped -> retire them so they don't
+        # loop here forever (mirrors the orphan quarantine elsewhere).
+        p.executemany("DELETE FROM onramp WHERE item_key=?", [(k,) for k in ramped])
+        p.commit()
+
     # No daily review cap. It used to hard-stop the day at REVIEW_BUDGET_PER_DAY
     # (500) so a missed-day spike didn't become a 2-hour session -- but at the
     # tighter cadence the cap BOUND every day, and worse, its backlog throttle
