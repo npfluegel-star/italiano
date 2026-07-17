@@ -647,6 +647,123 @@ def _study_extras(c, item_key):
     return out
 
 
+def _examples_for(c, item_key, need_span=False):
+    """The word's examples (it, en, span), easiest-first. When need_span, prefer
+    ones whose target is locatable so a cloze can actually blank it."""
+    try:
+        rows = c.execute(
+            "SELECT it, en, target_start, target_end FROM example "
+            "WHERE item_key=? ORDER BY max_rank, id", (item_key,)).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    return rows
+
+
+def _locate_target(it, ts, te, lemma):
+    """(start, end) of the target word in `it`: the pre-marked span if present,
+    else the first token matching the lemma (accent-folded; prefix for an
+    inflection like andato<-andare). None if it can't be found."""
+    if ts is not None and te is not None and te > ts and te <= len(it):
+        return ts, te
+    lem = onramp.strip_accents(lemma.lower())
+    stem = lem[:max(4, len(lem) - 2)]
+    for m in re.finditer(r"[A-Za-zÀ-ÿ']+", it):
+        tok = onramp.strip_accents(m.group().lower())
+        if tok == lem or (len(lem) >= 4 and tok.startswith(stem)):
+            return m.start(), m.end()
+    return None
+
+
+def _comprehend_options(c, w):
+    """4 English options for the comprehend card: the correct gloss plus, for a
+    blur-word, its CONFUSABLE siblings' glosses (so the card doubles as a contrast
+    test), else rank-neighbours."""
+    correct = w["gloss"]
+    opts = []
+    try:
+        row = c.execute("SELECT members_json FROM contrast WHERE item_key=? LIMIT 1",
+                        (w["item_key"],)).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    if row:
+        for lemma in json.loads(row["members_json"]):
+            g = c.execute("SELECT gloss FROM word WHERE lemma=? LIMIT 1", (lemma,)).fetchone()
+            if g and g["gloss"] and g["gloss"] != correct and g["gloss"] not in opts:
+                opts.append(g["gloss"])
+    if len(opts) < 3:
+        opts += [d for d in onramp.distractors(c, w["item_key"], correct, n=3)
+                 if d not in opts]
+    opts = opts[:3] + [correct]
+    random.shuffle(opts)
+    return opts
+
+
+def _comprehend_payload(card, w, c, p):
+    exs = _examples_for(c, w["item_key"])
+    ex = random.choice(exs) if exs else None
+    return {
+        "card_type": "comprehend", "card_id": card["id"],
+        "lemma": w["lemma"], "rank": w["rank"],
+        "context": ex["it"] if ex else None,
+        "prompt": f"What does “{w['lemma']}” mean here?" if ex
+                  else f"What does “{w['lemma']}” mean?",
+        "options": _comprehend_options(c, w),
+    }
+
+
+def _apply_payload(card, w, c, p):
+    """A cloze: an example with the target blanked, English shown, he types it."""
+    for ex in _examples_for(c, w["item_key"], need_span=True):
+        span = _locate_target(ex["it"], ex["target_start"], ex["target_end"], w["lemma"])
+        if span:
+            s, e = span
+            return {
+                "card_type": "apply", "card_id": card["id"],
+                "lemma": w["lemma"], "rank": w["rank"],
+                "before": ex["it"][:s], "after": ex["it"][e:],
+                "answer_len": e - s, "en": ex["en"],
+                "hint": ex["it"][s] + "·" * (e - s - 1),
+            }
+    # no blank-able example -> fall back to plain production from the gloss
+    return {
+        "card_type": "apply", "card_id": card["id"], "lemma": w["lemma"],
+        "rank": w["rank"], "before": "", "after": "", "answer_len": len(w["lemma"]),
+        "en": w["gloss"], "hint": w["lemma"][0] + "·" * (len(w["lemma"]) - 1),
+    }
+
+
+def _apply_target(c, item_key, lemma):
+    """The exact surface form the apply cloze expects (the blanked token), or the
+    lemma when there's no locatable example. Must match what _apply_payload blanks."""
+    w = c.execute("SELECT lemma FROM word WHERE item_key=?", (item_key,)).fetchone()
+    for ex in _examples_for(c, item_key, need_span=True):
+        span = _locate_target(ex["it"], ex["target_start"], ex["target_end"], lemma)
+        if span:
+            return ex["it"][span[0]:span[1]]
+    return lemma
+
+
+def _mint_context_cards(p, c, item_key):
+    """First time a word is produced, mint its depth-appropriate recurring context
+    cards (comprehend/apply) so the deeper encounter recurs spaced. Best-effort:
+    a bare deck (no word_depth/example tables) mints nothing -> unchanged."""
+    try:
+        row = c.execute("SELECT depth_band FROM word_depth WHERE item_key=?",
+                        (item_key,)).fetchone()
+    except sqlite3.OperationalError:
+        return
+    band = row["depth_band"] if row else None
+    has_ex = bool(_examples_for(c, item_key))
+    plan = scheduler_mod.card_plan(band, has_ex)
+    now = dt.datetime.now(dt.UTC)
+    for i, ctype in enumerate(plan):
+        # staggered due so a deep word's context cards trickle in over the session
+        # rather than hitting as a wall the moment he first produces it.
+        due = (now + dt.timedelta(minutes=12 * (i + 1))).isoformat()
+        p.execute("INSERT OR IGNORE INTO card (item_key, card_type, state, due) "
+                  "VALUES (?,?,0,?)", (item_key, ctype, due))
+
+
 def _onramp_payload(step, w, p, c):
     base = {
         "card_type": f"onramp_{step}",
@@ -1024,6 +1141,11 @@ def api_next():
                 "card_type": "conjugate",
                 **_conj_payload(card, w, label, _speaker(progress()))}
 
+    if card["card_type"] == "comprehend":
+        return {"kind": "review", **_comprehend_payload(card, w, content(), progress())}
+    if card["card_type"] == "apply":
+        return {"kind": "review", **_apply_payload(card, w, content(), progress())}
+
     return {
         "kind": kind,
         "card_type": "produce_word",
@@ -1125,6 +1247,20 @@ def api_answer(a: Answer):
         alts = [other] if other != target else []
         glosses = [r["gloss"]]
         gender = None
+    elif card_row["card_type"] == "comprehend":
+        # Multiple choice: the answer is the gloss he picked, graded against the
+        # right one. grade() gives an exact pick CORRECT and a wrong pick WRONG --
+        # the MC options are distinct glosses, so typo tolerance never fires.
+        w = c.execute("SELECT * FROM word WHERE item_key=?", (card_row["item_key"],)).fetchone()
+        target, glosses, gender, alts = w["gloss"], json.loads(w["glosses_json"]), None, []
+    elif card_row["card_type"] == "apply":
+        # Cloze production: the blanked surface form is the answer; accept the
+        # lemma too (using the word in context matters more than a perfect
+        # conjugation, which the conjugate/sentence cards drill strictly).
+        w = c.execute("SELECT * FROM word WHERE item_key=?", (card_row["item_key"],)).fetchone()
+        target = _apply_target(c, card_row["item_key"], w["lemma"])
+        alts = [w["lemma"]] if w["lemma"] != target else []
+        glosses, gender = json.loads(w["glosses_json"]), w["gender"]
     else:
         w = c.execute("SELECT * FROM word WHERE item_key=?", (card_row["item_key"],)).fetchone()
         alts = [r[0] for r in c.execute("SELECT text FROM alternate WHERE word_id=?", (w["id"],))]
@@ -1204,6 +1340,12 @@ def api_answer(a: Answer):
                 f"allowance=excluded.allowance, retention=excluded.retention",
                 (today(), allowed, ret),
             )
+        # First time he PRODUCES a word -> mint its depth-appropriate recurring
+        # context cards so the deeper encounter comes back spaced ("context
+        # recurs"). Adaptive: a concrete noun gets none, a verb/connector gets
+        # comprehend (+apply if deep). Bare deck -> nothing (unchanged).
+        if card_row["card_type"] == "produce_word":
+            _mint_context_cards(p, c, card_row["item_key"])
     p.commit()
 
     return {

@@ -62,6 +62,28 @@ BLOCK_SIZE = 20
 # allowance so a block never introduces past the throttle. See main._pick_next.
 ONRAMP_BLOCK = 5
 
+# The recurring CONTEXT cards a word earns beyond produce_word, chosen by its
+# adaptive depth band (word_depth.depth_band) and the content it has. "Context
+# recurs" (Nick's call): these are real SRS cards that come back spaced, so the
+# deeper encounter isn't a one-time intro. Kept ADAPTIVE so a concrete noun
+# stays light (produce only) while a verb/connector/confusable earns more:
+#   quick     -> []                       (produce_word only)
+#   standard  -> [comprehend]             (understand-in-context, recurring)
+#   deep      -> [comprehend, apply]      (+ cloze production in a real sentence)
+# `comprehend` doubles as the recurring CONTRAST test for a blur-word: when the
+# word has a confusable note its multiple-choice options are its look-alikes, so
+# discriminating them is the card. Empty for a bare deck (no word_depth/examples)
+# -> today's produce-only behaviour, unchanged.
+CONTEXT_CARD_TYPES = ("comprehend", "apply")
+
+
+def card_plan(depth_band: str | None, has_examples: bool) -> list[str]:
+    if not has_examples or depth_band in (None, "quick"):
+        return []
+    if depth_band == "deep":
+        return ["comprehend", "apply"]
+    return ["comprehend"]          # standard
+
 
 def speaker_gender(conn) -> str | None:
     """'m' | 'f' | None (not asked yet).
@@ -212,8 +234,14 @@ def rating_for(verdict: Verdict, used_wordbank: bool = False, fast: bool = False
 
 
 def row_to_card(row) -> Card:
-    """Rehydrate an FSRS Card from a progress.db row."""
-    if row["state"] == 0 and row["due"] is None:
+    """Rehydrate an FSRS Card from a progress.db row.
+
+    state==0 is a NEW card -> a fresh FSRS Card, whatever its `due`. produce_word
+    and conjugate new cards carry due=NULL; the recurring context cards
+    (comprehend/apply) are minted state 0 WITH a due so they enter the review
+    queue, but they're still new until first answered -- FSRS reschedules from
+    the fresh card, so the seeded due is only a queue position."""
+    if row["state"] == 0:
         return Card()
     return Card.from_dict(
         {

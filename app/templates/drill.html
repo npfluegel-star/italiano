@@ -438,6 +438,14 @@ body{
   color:var(--ink-3);margin-bottom:8px}
 .study-contrast .cline{font-size:13.5px;color:var(--ink-2);line-height:1.55;margin:3px 0}
 .study-contrast .cline b{color:var(--ink);font-weight:600}
+#ctx .ctx-sent{font-family:var(--grot);font-weight:300;font-size:30px;line-height:1.28;
+  letter-spacing:-.02em;color:var(--ink);margin-top:16px;max-width:640px}
+#ctx .ctx-sent .blank{color:var(--signal);letter-spacing:.06em;
+  border-bottom:2px solid var(--signal-fill);padding:0 2px}
+#ctx .ctx-en{color:var(--ink-2);font-size:13.5px;margin-top:12px}
+#ctx .opts{margin-top:20px}
+#ctx .opts .num{display:inline-block;width:18px;color:var(--ink-3);font-size:12px}
+#ctx .slot{margin-top:20px}
 .opts{display:flex;flex-direction:column;gap:7px;margin-top:18px;max-width:560px}
 .opts button{
   font-family:var(--grot);font-size:17px;text-align:left;padding:11px 14px;
@@ -614,6 +622,24 @@ body{
         </div>
       </div>
       <div class="sub" id="hinttext" style="margin-top:10px">&nbsp;</div>
+    </div>
+
+    <!-- ============ CONTEXT CARDS (comprehend / apply) ============ -->
+    <div id="ctx" hidden>
+      <div class="tagrow">
+        <span class="chip" id="ctx-kind">Meaning</span>
+        <span class="chip mute" id="ctx-mode">in context</span>
+        <span class="rank" id="ctx-rank"></span>
+      </div>
+      <div class="ctx-sent" id="ctx-sent"></div>
+      <div class="ctx-en" id="ctx-en">&nbsp;</div>
+      <div class="opts" id="ctx-opts"></div>
+      <div class="slot" id="ctx-slotwrap" hidden>
+        <span class="caret"></span>
+        <input id="ctx-in" type="text" autocomplete="off" autocorrect="off"
+               autocapitalize="off" spellcheck="false" placeholder="italiano">
+        <span class="leg">IT</span>
+      </div>
     </div>
 
     <!-- ============ LEARN ON-RAMP ============ -->
@@ -1006,7 +1032,7 @@ async function stats() {
 }
 
 function hideAll() {
-  ['ask', 'graded', 'done', 'learn', 'block', 'para', 'who', 'l-meet', 'l-recog', 'l-asm']
+  ['ask', 'ctx', 'graded', 'done', 'learn', 'block', 'para', 'who', 'l-meet', 'l-recog', 'l-asm']
     .forEach(i => { const e = $(i); if (e) e.hidden = true; });
 }
 
@@ -1147,6 +1173,9 @@ async function next() {
                              Math.max(5, Math.min(w, 600)) * 1000);
     await stats(); return;
   }
+  if (r.card_type === 'comprehend') { showComprehend(r); return; }
+  if (r.card_type === 'apply') { showApply(r); return; }
+
   $('ask').hidden = false;
   card = r;
   $('state').textContent = 'Prompt';
@@ -1194,6 +1223,52 @@ async function next() {
     ? 'also means: ' + r.glosses.slice(1, 3).join(', ') : '\u00a0';
   $('ans').value = ''; fit(); $('ans').focus();
   t0 = performance.now();
+}
+
+// Comprehend: understand the word IN CONTEXT. Show an example sentence, ask what
+// the word means; for a blur-word the options ARE its look-alikes, so it doubles
+// as the recurring contrast test. Recognition, but grounded in real use.
+function showComprehend(r) {
+  hideAll(); card = r; $('ctx').hidden = false; $('state').textContent = 'Comprehend';
+  $('ctx-kind').textContent = 'Meaning'; $('ctx-mode').textContent = 'in context';
+  $('ctx-rank').textContent = 'RANK #' + r.rank;
+  $('ctx-sent').textContent = r.context || r.lemma;
+  $('ctx-en').textContent = r.prompt;
+  $('ctx-slotwrap').hidden = true;
+  const opts = $('ctx-opts'); opts.hidden = false; opts.innerHTML = '';
+  (r.options || []).forEach(function (opt, i) {
+    const b = document.createElement('button'); b.type = 'button';
+    b.innerHTML = '<span class="num">' + (i + 1) + '</span>' + esc(opt);
+    b.onclick = function () { ctxAnswer(opt); };
+    opts.appendChild(b);
+  });
+  if (r.context) speak(r.context);
+  t0 = performance.now();
+}
+
+// Apply: USE the word. A real sentence with the word blanked, English shown; he
+// types the missing Italian. Cloze production -- retrieval, in context.
+function showApply(r) {
+  hideAll(); card = r; $('ctx').hidden = false; $('state').textContent = 'Apply';
+  $('ctx-kind').textContent = 'Fill in'; $('ctx-mode').textContent = 'use it';
+  $('ctx-rank').textContent = 'RANK #' + r.rank;
+  $('ctx-sent').innerHTML = esc(r.before)
+    + '<span class="blank">' + '_'.repeat(Math.max(3, r.answer_len || 3)) + '</span>'
+    + esc(r.after);
+  $('ctx-en').textContent = r.en || '';
+  $('ctx-opts').hidden = true; $('ctx-opts').innerHTML = '';
+  $('ctx-slotwrap').hidden = false;
+  const inp = $('ctx-in'); inp.value = ''; setTimeout(function () { inp.focus(); }, 0);
+  t0 = performance.now();
+}
+
+// Both context cards grade through the SAME path as production: stash the answer
+// where check() reads it, then reuse check() (POST + graded screen + scheduling).
+async function ctxAnswer(text) {
+  if (inflight || !$('graded').hidden) return;
+  $('ctx').hidden = true;
+  $('ans').value = text;
+  await check();
 }
 
 async function check() {
@@ -1554,6 +1629,20 @@ document.addEventListener('keydown', e => {
       const b = $('l-opts').children[Number(e.key) - 1];
       if (b && !b.className) b.click();
       return;
+    }
+    return;
+  }
+  if (!$('ctx').hidden) {
+    // apply cloze: Enter submits the typed word
+    if (!$('ctx-slotwrap').hidden) {
+      if (e.key === 'Enter') { e.preventDefault(); ctxAnswer($('ctx-in').value); }
+      return;
+    }
+    // comprehend MC: 1-4 picks the meaning (keyboard IS the input, like recognize)
+    if (/^[1-4]$/.test(e.key)) {
+      e.preventDefault();
+      const b = $('ctx-opts').children[Number(e.key) - 1];
+      if (b) b.click();
     }
     return;
   }

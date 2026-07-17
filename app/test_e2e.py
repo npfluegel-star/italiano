@@ -106,6 +106,73 @@ def test_health(env):
     assert r.json()["words"] == 4
 
 
+class TestContextCards:
+    """B2/B3: recurring comprehend/apply cards, gated by adaptive depth. Minted
+    when a word is first PRODUCED, sized to its depth band, only when it has the
+    content to support them. A bare deck mints nothing (unchanged)."""
+
+    def _seed(self, tmp, band):
+        cdb = sqlite3.connect(tmp / "content.db")
+        cdb.executescript(
+            "CREATE TABLE IF NOT EXISTS word_depth (item_key TEXT PRIMARY KEY, depth_band TEXT);"
+            "CREATE TABLE IF NOT EXISTS contrast (id INTEGER PRIMARY KEY, cluster_key TEXT,"
+            " item_key TEXT, note TEXT, members_json TEXT);")
+        cdb.execute("INSERT OR REPLACE INTO word_depth VALUES ('word:casa:noun',?)", (band,))
+        cdb.execute("INSERT INTO example (item_key,it,en,source,target_start,target_end,"
+                    "max_rank) VALUES ('word:casa:noun','La casa è grande.','The house "
+                    "is big.','kaikki',3,7,1)")
+        cdb.commit(); cdb.close()
+
+    def _produce_casa(self, client):
+        r = walk_ramp(client)                      # first produce card, rank 1 = casa
+        assert r["prompt"] == "house"
+        client.post("/api/answer", json={"card_id": r["card_id"], "answer": "casa"})
+
+    def _types(self, main):
+        return {row[0] for row in main.progress().execute(
+            "SELECT card_type FROM card WHERE item_key='word:casa:noun'")}
+
+    def test_deep_word_mints_comprehend_and_apply(self, env):
+        client, tmp, main = env
+        self._seed(tmp, "deep")
+        self._produce_casa(client)
+        assert self._types(main) == {"produce_word", "comprehend", "apply"}
+
+    def test_standard_word_mints_only_comprehend(self, env):
+        client, tmp, main = env
+        self._seed(tmp, "standard")
+        self._produce_casa(client)
+        assert self._types(main) == {"produce_word", "comprehend"}
+
+    def test_quick_word_mints_nothing_extra(self, env):
+        client, tmp, main = env
+        self._seed(tmp, "quick")
+        self._produce_casa(client)
+        assert self._types(main) == {"produce_word"}
+
+    def test_bare_deck_mints_nothing(self, env):
+        # no word_depth table at all -> graceful, produce-only (today's behaviour)
+        client, tmp, main = env
+        self._produce_casa(client)
+        assert self._types(main) == {"produce_word"}
+
+    def test_comprehend_mc_grades_and_recurs(self, env):
+        client, tmp, main = env
+        self._seed(tmp, "standard")
+        self._produce_casa(client)
+        p = main.progress()
+        cid = p.execute("SELECT id FROM card WHERE card_type='comprehend'").fetchone()[0]
+        p.execute("UPDATE card SET due=datetime('now','-1 min') WHERE id=?", (cid,)); p.commit()
+        r = client.get("/api/next").json()
+        assert r["card_type"] == "comprehend" and "house" in r["options"]
+        a = client.post("/api/answer", json={"card_id": cid, "answer": "house"}).json()
+        assert a["passed"] and a["verdict"] == "correct"
+        # a wrong pick fails
+        p.execute("UPDATE card SET state=0, due=datetime('now','-1 min') WHERE id=?", (cid,)); p.commit()
+        a2 = client.post("/api/answer", json={"card_id": cid, "answer": "coffee"}).json()
+        assert not a2["passed"]
+
+
 class TestStudyScreen:
     """The enriched MEET/study screen: the word shown in real example sentences
     (target span marked) + a confusable-contrast note. Degrades to the old

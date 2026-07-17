@@ -296,21 +296,24 @@ def test_day48_productive_at_current_config():
     assert strong > weak and strong >= 1550, strong
 
 
-def test_steady_state_review_load_is_uncapped():
-    """The measured COST of removing the cap: steady-state load sits above the old
-    500 that used to bind, and rolls forward uncapped.
+def test_steady_state_review_load_with_context_cards():
+    """THE B2/B3 GATE: the measured daily-load cost of "context recurs".
 
-    At the adherent regime (pass 0.85, ~50 new/day) the median is ~545/day and the
-    max ~655 -- above the old 500 cap. This is the load Nick accepted when he chose
-    to remove the cap ('the days I'll go over that cap'). A weaker learner churns
-    harder (more Again -> more relearns), so the load runs higher still (~820 median
-    at 0.75). We pin that the load is real and uncapped, not tuned away.
+    Before the recurring comprehend/apply context cards, the adherent (pass 0.85)
+    median was ~545/day. WITH them it's ~920/day -- roughly 1.5-1.7x, because the
+    ~75% of words that aren't "quick" now carry a recurring comprehend card and the
+    ~25% deep ones an apply card too. Bounded, not runaway (each deep word adds ~2
+    cards, not an open-ended stream), and vocabulary is unchanged. This is the
+    number Nick chose to see before wiring context cards into his live schedule.
+    A weaker learner churns higher (~1,160/day at his 0.78). We pin that the added
+    load is real, bounded, and adaptive -- not tuned away.
     """
     ss = sim.steady_state_reviews(sim.simulate(days=48, pass_prob=0.85,
                                                fast_prob=0.5, seed=0))
-    assert 450 <= ss["median"] <= 700, ss
+    assert 800 <= ss["median"] <= 1050, ss          # ~1.5-1.7x the pre-B2 545
     assert ss["median"] < ss["p90"] <= ss["max"]
-    assert ss["max"] > 500, "with no cap, a heavy day genuinely exceeds the old 500"
+    # bounded, not runaway: the whole point of adaptive depth is a sane multiple.
+    assert ss["max"] < 1300, "context-card load looks runaway, not a sane multiple"
 
 
 def test_legacy_word_budget_regression():

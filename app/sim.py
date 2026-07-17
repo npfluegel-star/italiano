@@ -225,6 +225,8 @@ class Simulator:
         self.trajectory: list[dict] = []
         # bookkeeping for the unlock-timing finding
         self.unlock_day: dict[str, int] = {}
+        # word counter for the deterministic depth-band mix (B2/B3 context cards)
+        self._word_i = 0
 
     # -- heap helpers -------------------------------------------------------
     def _push(self, c: SimCard):
@@ -360,6 +362,19 @@ class Simulator:
                 words_today += 1
                 clock = self._review(c, day_index, clock)
                 reviews_today += 1
+                # B2/B3: when the word is first produced, mint its adaptive-depth
+                # recurring CONTEXT cards, which then add to the review load. The
+                # band mix is deterministic and matches the real word_depth
+                # distribution (~25% deep / 50% standard / 25% quick). This is the
+                # measured cost of "context recurs" -- deep words carry ~3 cards.
+                band = ("deep", "standard", "standard", "quick")[self._word_i % 4]
+                self._word_i += 1
+                for i, ct in enumerate(S.card_plan(band, True)):
+                    cc = self._new_card(ct)
+                    # seed due in SIM time (a fresh Card() defaults to real now),
+                    # staggered like the app, so it's picked up by the queue.
+                    cc.fcard.due = clock + dt.timedelta(minutes=12 * (i + 1))
+                    self._push(cc)
                 continue
 
             # 3) No new work left. Drain learning-step churn still due TODAY
