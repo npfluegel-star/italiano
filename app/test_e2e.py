@@ -117,10 +117,10 @@ class TestOnRamp:
         assert r["step"] == "meet", "a brand-new word must not open as a test"
         assert r["lemma"] == "casa" and r["gloss"] == "house"
 
-    def test_block_is_capped_by_the_daily_allowance(self, env, monkeypatch):
-        # A block must never introduce past the throttle. With the allowance
-        # forced to 3 (< ONRAMP_BLOCK), the first block gathers only 3 words even
-        # though 4 are available and the block size is 5.
+    def test_block_is_not_capped_by_the_daily_allowance(self, env, monkeypatch):
+        # The daily new-word cap was removed -- a block is NOT throttled by the
+        # allowance. Even with MAX_NEW_PER_DAY forced to 3, the first block still
+        # gathers a full ONRAMP_BLOCK (here bounded only by the 4 fixture words).
         client, _, main = env
         import scheduler
         monkeypatch.setattr(scheduler, "MAX_NEW_PER_DAY", 3)
@@ -128,7 +128,8 @@ class TestOnRamp:
         rows = main.progress().execute(
             "SELECT COUNT(*) c FROM onramp WHERE item_key NOT LIKE 'conj:%'"
         ).fetchone()["c"]
-        assert rows == 3, f"block ignored the allowance cap: created {rows} rows"
+        assert rows == min(scheduler.ONRAMP_BLOCK, 4), \
+            f"block was throttled by the allowance: created {rows} rows"
 
     def test_block_is_met_together_then_steps_interleave(self, env):
         # New words come in a BLOCK: the whole block is MET before any word is

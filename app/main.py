@@ -660,7 +660,8 @@ def _resolve_card(c, card):
 
 
 def _pick_next():
-    """Due reviews first, then new words up to today's adaptive allowance."""
+    """Due reviews first, then new words -- continuously, no daily cap. Pauses
+    only at the block edge; 'done' means the deck is genuinely exhausted."""
     p, c = progress(), content()
     now = dt.datetime.now(dt.UTC).isoformat()
 
@@ -729,15 +730,19 @@ def _pick_next():
         p.execute("UPDATE card SET due=NULL, state=9 WHERE id=?", (due["id"],))
         p.commit()
 
-    allowed, ret = new_allowance(p)
     row = p.execute(
         "SELECT new_introduced, conj_introduced, sent_introduced FROM day WHERE date=?",
         (today(),)).fetchone()
     introduced = row["new_introduced"] if row else 0
     conj_today = row["conj_introduced"] if row else 0
     sent_today = row["sent_introduced"] if row else 0
-    if introduced >= allowed:
-        return None, None, "done"
+    # No daily new-word cap. This used to `return "done"` once introduced reached
+    # new_allowance -- a hard wall that ended the day and stopped him practicing.
+    # Nick's call: never stop him. New words now flow continuously; the accepted
+    # cost is a heavier review load ("make the review more difficult"). The only
+    # pause is the block edge above, which he chooses to take or push straight
+    # past. "done" now means genuinely nothing left to serve (deck exhausted).
+    # new_allowance is still recorded per answer as an advisory pace, not a gate.
 
     # Interleave: ~1 conjugation cell per 4 words, ~1 sentence per 5. Verbs are
     # useless without their forms and forms are useless without verbs, so the
@@ -794,11 +799,10 @@ def _pick_next():
             # Introduce a whole BLOCK at once, not just this word. We only reach
             # here when _onramp_pending found nothing pending, so the previous
             # block is finished -- start the next one. _onramp_pending then
-            # interleaves the block's steps. Cap by the remaining daily allowance
-            # (allowed - introduced) so a block never introduces past the throttle;
-            # introduced counts ANSWERED produce cards, which the block spends as
-            # he finishes it.
-            room = min(scheduler_mod.ONRAMP_BLOCK, max(1, allowed - introduced))
+            # interleaves the block's steps. No allowance cap on the block (the
+            # daily new-word wall was removed); block after block flows until the
+            # deck is exhausted, paused only at the block edge he chooses to take.
+            room = scheduler_mod.ONRAMP_BLOCK
             first = None
             for w2 in words[idx:]:
                 if room <= 0:
@@ -1011,7 +1015,7 @@ def _teach_and_store(c, p, review_id: int, answer: str, target: str) -> list:
                 [(review_id, d["cls"], d.get("detail"), d.get("token_pos")) for d in rows],
             )
         sentinel.unlink(missing_ok=True)
-        return diagnose.teach_lines(rows)
+        return diagnose.teach_lines(rows, c)
     except Exception as e:
         try:
             sentinel.write_text(
@@ -1111,9 +1115,11 @@ def api_answer(a: Answer):
     typed_gloss = None
     if (card_row["card_type"] == "produce_word"
             and res.verdict == Verdict.WRONG_WORD and normalize(a.answer)):
-        tw = c.execute("SELECT gloss FROM word WHERE lemma=?",
-                       (normalize(a.answer),)).fetchone()
-        typed_gloss = tw["gloss"] if tw and tw["gloss"] else None
+        import diagnose
+        # Resolve the meaning of what he typed -- a lemma (cosa -> "thing") OR a
+        # conjugated verb form (vado -> "to go (form of andare)"), so a wrong verb
+        # teaches too, not just a wrong noun.
+        typed_gloss = diagnose.word_gloss(c, normalize(a.answer))
     # Only WORDS count against the word budget.
     #
     # This counted every new card, so the 50/day ceiling was 50 CARDS: ~12 went

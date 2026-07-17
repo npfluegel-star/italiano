@@ -105,10 +105,17 @@ def _load_participles(conn: sqlite3.Connection) -> set[str]:
 
 
 _conn = db.connect_content()
-FORMS: dict[str, list[tuple]] = _load_forms(_conn)
-ESSERE: set[str] = _load_aux(_conn, "essere")
-AVERE: set[str] = _load_aux(_conn, "avere")
-PARTICIPLES: set[str] = _load_participles(_conn)
+try:
+    FORMS: dict[str, list[tuple]] = _load_forms(_conn)
+    ESSERE: set[str] = _load_aux(_conn, "essere")
+    AVERE: set[str] = _load_aux(_conn, "avere")
+    PARTICIPLES: set[str] = _load_participles(_conn)
+except sqlite3.OperationalError:
+    # A minimal content.db (a hand-built test fixture, say) can lack verb_form /
+    # verb. Degrade rather than crash on import: lemma glossing (word_gloss) and
+    # the lexeme class still work; the morphology-based classes (tense/person/
+    # auxiliary/agreement) simply fall back to the coarse `other`/`lexeme`.
+    FORMS, ESSERE, AVERE, PARTICIPLES = {}, set(), set(), set()
 
 # Enclitic object/reflexive pronouns, longest first so stripping is greedy.
 # Combined forms (glielo, melo, ...) precede the simple ones.
@@ -353,6 +360,33 @@ def _teach_rule(d: dict) -> str | None:
     return _TEACH_RULE.get(cls)
 
 
+def _first_sense(gloss: str) -> str:
+    """Just the first sense -- 'thing, matter' -> 'thing'. Keeps the line tight."""
+    return re.split(r"[;,]", gloss)[0].strip()
+
+
+def word_gloss(content_conn: sqlite3.Connection, word: str) -> str | None:
+    """The English meaning of a typed Italian word, for 'X actually means Y'.
+
+    Tries the lemma table first (cosa -> 'thing'), then resolves a conjugated verb
+    form to its lemma and glosses that (vado -> andare -> 'to go'). First sense
+    only, so it stays tight. None when the word carries no gloss we can name.
+    """
+    if not word:
+        return None
+    w = word.strip().lower()
+    row = content_conn.execute("SELECT gloss FROM word WHERE lemma=?", (w,)).fetchone()
+    if row and row[0]:
+        return _first_sense(row[0])
+    cells = FORMS.get(w)
+    if cells:
+        r2 = content_conn.execute("SELECT gloss FROM word WHERE lemma=?",
+                                  (cells[0][0],)).fetchone()
+        if r2 and r2[0]:
+            return _first_sense(r2[0])
+    return None
+
+
 def _teach_text(d: dict) -> str:
     """The specific correction for one error, TIGHT -- an arrow, not a sentence.
     The transferable rule (_teach_rule) carries the 'why', so this never repeats
@@ -371,6 +405,11 @@ def _teach_text(d: dict) -> str:
     if cls == "agreement":
         return f"{want}, not {got}"
     if cls == "lexeme":
+        gg, wg = d.get("got_gloss"), d.get("want_gloss")
+        if gg and wg:
+            return f"“{got}” means {gg} — you want “{want}” ({wg})"
+        if gg:
+            return f"“{got}” means {gg} — you want “{want}”"
         return f"“{got}” means something else — it’s “{want}”"
     if cls == "clitic":
         return f"word order — “{want}”"
@@ -379,15 +418,23 @@ def _teach_text(d: dict) -> str:
     return f"“{got}” → “{want}”"
 
 
-def teach_lines(diagnoses: list[dict]) -> list[dict]:
+def teach_lines(diagnoses: list[dict], content_conn: sqlite3.Connection | None = None) -> list[dict]:
     """[{class, label, text, rule}] for the graded screen -- one teaching line
     per error: the specific correction (text) AND the transferable rule (rule),
     so a wrong answer teaches the pattern, not just this instance. rule is None
-    where there's no general rule to give (e.g. a wrong word is vocabulary)."""
-    return [
-        {"class": d.get("cls", "other"),
-         "label": _TEACH_LABEL.get(d.get("cls"), "Check"),
-         "text": _teach_text(d),
-         "rule": _teach_rule(d)}
-        for d in diagnoses
-    ]
+    where there's no general rule to give (e.g. a wrong word is vocabulary).
+
+    When content_conn is given, a wrong-WORD (lexeme) error is enriched with what
+    the typed word actually MEANS -- 'cosa means thing, you want casa (house)' --
+    so a wrong verb/word teaches the vocabulary, not just flags it."""
+    out = []
+    for d in diagnoses:
+        if d.get("cls") == "lexeme" and content_conn is not None:
+            d = {**d,
+                 "got_gloss": word_gloss(content_conn, d.get("got") or ""),
+                 "want_gloss": word_gloss(content_conn, d.get("want") or "")}
+        out.append({"class": d.get("cls", "other"),
+                    "label": _TEACH_LABEL.get(d.get("cls"), "Check"),
+                    "text": _teach_text(d),
+                    "rule": _teach_rule(d)})
+    return out

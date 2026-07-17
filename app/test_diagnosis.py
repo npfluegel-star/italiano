@@ -409,3 +409,39 @@ class TestParticipleHomographsAreAgreementNotPerson:
             if d and d[0] == "agreement":
                 ok += 1
         assert n > 1000 and ok / n >= 0.99, f"only {ok}/{n} participles classified agreement"
+
+
+class TestWordMeaningOnWrongWord:
+    """Nick's ask: when he types another real word/verb, say what it MEANS
+    ('cosa means thing'), not just that it's wrong. word_gloss resolves both a
+    lemma and a conjugated verb form; teach_lines injects it into the lexeme line."""
+
+    def test_gloss_of_a_lemma(self, conn):
+        assert diagnose.word_gloss(conn, "cosa") == "thing"
+        assert diagnose.word_gloss(conn, "casa") == "house"
+
+    def test_gloss_of_a_conjugated_verb_form(self, conn):
+        # a form he'd actually type, resolved through to its lemma's meaning
+        assert diagnose.word_gloss(conn, "vado") == "to go"
+        assert diagnose.word_gloss(conn, "faccio") == "to do"
+
+    def test_unknown_word_has_no_gloss(self, conn):
+        assert diagnose.word_gloss(conn, "zzqx") is None
+        assert diagnose.word_gloss(conn, "") is None
+
+    def test_lexeme_teach_line_names_the_meaning(self, conn):
+        rows = diagnose_sentence("cosa", "casa", conn)
+        text = diagnose.teach_lines(rows, conn)[0]["text"]
+        assert "cosa" in text and "thing" in text and "casa" in text
+        assert "means something else" not in text, "should name the meaning, not hedge"
+
+    def test_wrong_verb_form_in_a_sentence_names_its_meaning(self, conn):
+        rows = diagnose_sentence("vado la spesa", "faccio la spesa", conn)
+        text = " ".join(t["text"] for t in diagnose.teach_lines(rows, conn))
+        assert "to go" in text and "to do" in text, f"verb meaning not surfaced: {text}"
+
+    def test_lexeme_line_falls_back_gracefully_without_a_conn(self, conn):
+        # No content_conn -> no enrichment, but never a crash: the hedge stands.
+        rows = diagnose_sentence("cosa", "casa", conn)
+        text = diagnose.teach_lines(rows)[0]["text"]   # note: no conn passed
+        assert "casa" in text

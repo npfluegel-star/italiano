@@ -1,10 +1,12 @@
 """The last two decisions before day 1.
 
-1. WORDS GET THEIR OWN 50/DAY. The ceiling counted every new card, so ~12 went to
-   conjugation and ~8 to sentences and he got ~30 words. Simulated over the 48
-   days to Milan: a hard cap of 1,536 words ever SHOWN and ~1,054 productive,
-   against a documented promise of 1,500-1,700. The tax was never a decision --
-   it was two `%` operators. He chose to pay ~70 new cards/day instead.
+1. NO DAILY NEW-WORD CAP. Words used to get their own 50/day ceiling (a fix for
+   an earlier bug where conjugation/sentence cards ate a shared budget). Nick then
+   removed the cap entirely: it must NEVER stop him practising -- if he wants to
+   keep going he keeps going, and a heavier review load is the accepted cost. New
+   words now flow continuously, paused only at the block edge he chooses to take.
+   What survives from the old fix is the interleave RATIO: conjugation cells still
+   ride ~1-per-4-words and don't run away (the bug was 370 conj cards in a day).
 
 2. ONE PATTERN CARRIER PER REGULAR CLASS. The drill filtered `irregular = 1`, so
    `parlare`(#31), `credere`(#29) and `dormire`(#253) were never drilled: 48 days
@@ -56,10 +58,13 @@ class TestWordBudget:
         scheduler.set_speaker_gender(main.progress(), "m")
         c = TestClient(main.app)
         kinds = {"produce_word": 0, "conjugate": 0, "produce_sentence": 0}
-        for _ in range(600):
+        hit_done = False
+        # 400 calls -- well past where the old 50/day cap would have said "done".
+        for _ in range(400):
             r = c.get("/api/next").json()
             k = r.get("kind")
             if k == "done":
+                hit_done = True
                 break
             if k == "block_done":
                 c.post("/api/block/next")
@@ -76,27 +81,26 @@ class TestWordBudget:
                 kinds[r["card_type"]] += 1
             c.post("/api/answer", json={"card_id": r["card_id"], "answer": "zzz",
                                         "used_hint": False, "duration_ms": 5000})
+        kinds["hit_done"] = hit_done
         yield kinds
         os.environ.pop("ITALIANO_DATA", None)
         for m in ("main", "db", "scheduler"):
             sys.modules.pop(m, None)
 
-    def test_he_gets_a_full_fifty_WORDS(self, day):
-        # The whole decision. 30/day capped him at ~1,054 productive words by
-        # Milan; 50/day restores ~1,700 as reachable.
-        assert day["produce_word"] == 50, \
-            f"got {day['produce_word']} words, not 50 -- the other pools are " \
-            f"eating the word budget again"
+    def test_no_daily_cap_never_stops_him(self, day):
+        # The decision: practice must never hit a daily wall. Over 400 calls he
+        # blows well past the old 50-word ceiling and is never handed "done".
+        assert not day["hit_done"], "the app stopped him -- a daily cap is back"
+        assert day["produce_word"] > 50, \
+            f"only {day['produce_word']} words in 400 calls -- intake is capped again"
 
     def test_conjugation_rides_the_budget_without_eating_it(self, day):
-        # ~1 per 4 words. The bug produced 370.
-        assert 10 <= day["conjugate"] <= 16, \
-            f"{day['conjugate']} conjugation cards -- the interleave is stuck"
-
-    def test_the_day_is_about_seventy_cards(self, day):
-        # What he agreed to: ~70 new cards, ~90-110 min/day by week 6.
-        total = sum(day.values())
-        assert 55 <= total <= 80, f"{total} new cards/day is not the trade he took"
+        # ~1 per 4 words, uncapped. The interleave-runaway bug produced 370 in a
+        # day; this pins that conj tracks the ratio and never eats the words.
+        w, cj = day["produce_word"], day["conjugate"]
+        assert cj < w, f"{cj} conj vs {w} words -- conjugation is eating the stream"
+        assert w // 6 <= cj <= w // 3, \
+            f"{cj} conj against {w} words is off the ~1-per-4 ratio (interleave stuck)"
 
     def test_sentences_do_not_appear_before_anything_has_matured(self, day):
         # SENTENCE_UNLOCK_STABILITY is 14 days: structurally impossible on day 1.
