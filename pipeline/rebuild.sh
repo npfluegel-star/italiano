@@ -131,6 +131,22 @@ if [[ $FAST -eq 0 ]]; then
   python3 src/widen_alternates.py    # accept every correct answer, not just one
 fi
 
+# The word-in-context learning layer: example sentences (both languages, target
+# marked), confusable-contrast notes, and the per-word depth signal. Built AFTER
+# the deck settles so ranks/POS are final. Corpus tiers are free; the LLM tiers
+# fill only the measured coverage gap and are FAST-gated.
+say "8/8  examples + contrast + depth (word-in-context layer)"
+python3 src/examples_kaikki.py         # free: re-parse kaikki example sentences
+python3 src/examples_tatoeba.py        # free: mine Tatoeba EN-IT (downloads once)
+if [[ $FAST -eq 0 ]]; then
+  python3 src/examples_llm.py          # LLM fill ONLY the gap (measured ~175 words)
+fi
+python3 src/load_examples.py           # AUDIT (i+1) + load all example tiers
+if [[ $FAST -eq 0 ]]; then
+  python3 src/contrast.py              # confusable-contrast notes (claude -p, cached)
+fi
+python3 src/depth.py                   # adaptive-depth signal (reads contrast)
+
 say "done"
 python3 - <<'PY'
 import sqlite3, pathlib
