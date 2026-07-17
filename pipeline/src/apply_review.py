@@ -19,6 +19,22 @@ DB = BASE.parent / "data" / "content.db"
 REVIEW = BASE / "build" / "review.json"
 KEEP = 2500
 
+# Connectors Nick wants to LEARN but the reviewer drops as "function words".
+# `perché/quando/quindi/dunque/cioè/comunque/infatti/inoltre` already survive as
+# adverbs; these pure conjunctions do not, yet they're exactly the glue that makes
+# him sound fluent ("...ma non posso", "...mentre aspetto"). They carry real
+# corpus frequency, so they earn honest ranks from the count-DESC re-rank below --
+# no invented numbers. Protected here from BOTH the drop verdict and the top-2500
+# trim, and flagged is_connector so the app teaches them in context, not as bare
+# EN->IT flashcards (a connector alone is nearly unlearnable). Curated, not
+# derived -- which handful to force in is a judgement call.
+CONNECTOR_ALLOWLIST = {
+    "ma": "but", "però": "but, however", "mentre": "while, whereas",
+    "tuttavia": "however, nevertheless", "anzi": "rather, on the contrary",
+    "oppure": "or, or else", "eppure": "and yet", "sebbene": "although",
+    "benché": "although, though", "perciò": "so, therefore",
+}
+
 AUDIT_SCHEMA = """
 CREATE TABLE IF NOT EXISTS review_log (
     lemma    TEXT,
@@ -68,6 +84,8 @@ def main():
         if not v:
             continue
         verdict = v.get("verdict")
+        if row["lemma"] in CONNECTOR_ALLOWLIST:
+            verdict = None      # never drop/regloss a connector we're forcing in
         if verdict == "drop":
             conn.execute(
                 "INSERT INTO review_log (lemma,pos,verdict,old_gloss,new_gloss,why) "
@@ -103,7 +121,12 @@ def main():
     # because films discuss pharmacies less than people do. Cutting a word he
     # already owns, to make room for one he doesn't, is backwards. They cost
     # almost nothing: he knows them, so they mature in two or three reps.
-    keep_extra = _known_words()
+    # Connectors we're forcing in survive the trim too, even if subtitle
+    # frequency would rank some (sebbene, benché) past the cutoff.
+    keep_extra = list(_known_words()) + list(CONNECTOR_ALLOWLIST)
+    conn.execute(
+        "UPDATE word SET is_connector=1 WHERE lemma IN (%s)"
+        % ",".join("?" * len(CONNECTOR_ALLOWLIST)), tuple(CONNECTOR_ALLOWLIST))
     if keep_extra:
         qs = ",".join("?" * len(keep_extra))
         n_saved = conn.execute(

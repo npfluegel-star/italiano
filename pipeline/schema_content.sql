@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS word (
     audio        TEXT,
     count        INTEGER NOT NULL,       -- summed corpus frequency (accent-folded)
     forms_json   TEXT,                   -- surface forms that folded into this lemma
+    is_connector INTEGER NOT NULL DEFAULT 0,  -- a glue word (ma/però/mentre) taught IN CONTEXT
     UNIQUE(lemma, pos)
 );
 
