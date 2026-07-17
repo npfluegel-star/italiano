@@ -546,8 +546,7 @@ def _onramp_pending(p, c):
     row = p.execute(
         "SELECT item_key, step FROM onramp WHERE step != 'done' "
         "AND item_key NOT LIKE 'conj:%' "
-        "ORDER BY CASE step WHEN 'meet' THEN 0 WHEN 'recognize' THEN 1 "
-        "              WHEN 'assemble' THEN 2 ELSE 3 END, updated_at, item_key "
+        f"ORDER BY {onramp.step_case_sql()}, updated_at, item_key "
         "LIMIT 1").fetchone()
     if not row:
         return None

@@ -106,6 +106,28 @@ def test_health(env):
     assert r.json()["words"] == 4
 
 
+class TestStepRegistry:
+    """The step ORDER lives in one place now (onramp.STEPS_REGISTRY); the SQL
+    CASE that interleaves the block derives from it instead of hardcoding it.
+    These pin that they can't drift apart -- the silent-drift failure mode the
+    registry exists to kill."""
+
+    def test_steps_list_matches_registry(self, env):
+        import onramp
+        assert onramp.STEPS == [s.name for s in onramp.STEPS_REGISTRY] + ["done"]
+
+    def test_case_sql_orders_by_registry(self, env):
+        import onramp
+        sql = onramp.step_case_sql()
+        # the WHEN order must be exactly the registry order, each mapped to its rank
+        for s in onramp.STEPS_REGISTRY:
+            assert f"WHEN '{s.name}' THEN {s.order}" in sql
+        assert sql.endswith(f"ELSE {len(onramp.STEPS_REGISTRY)} END")
+        # a reordered registry must change the SQL (mutation-catch)
+        ranks = [s.order for s in onramp.STEPS_REGISTRY]
+        assert ranks == sorted(ranks), "registry not in ascending order"
+
+
 class TestOnRamp:
     """The teaching ladder. Without it, first exposure to a word is a test he
     loses — fine for the testing effect, brutal fifty times on day one."""

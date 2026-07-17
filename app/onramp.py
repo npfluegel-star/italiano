@@ -26,10 +26,31 @@ from __future__ import annotations
 
 import random
 import unicodedata
+from dataclasses import dataclass
 
-STEPS = ["meet", "recognize", "assemble", "done"]
+
+@dataclass(frozen=True)
+class Step:
+    """A teaching step. `order` drives the interleave ordering AND the progress
+    dots, so the SQL CASE and the step list derive from here instead of each
+    hardcoding it -- the four-sites-out-of-sync problem this registry removes."""
+    name: str
+    order: int
+
+
+# The single source of truth for the teaching-step ORDER. "done" is the terminal
+# sentinel (a word that reaches it leaves the ramp for the SRS), not a step.
+STEPS_REGISTRY = [Step("meet", 0), Step("recognize", 1), Step("assemble", 2)]
+STEPS = [s.name for s in STEPS_REGISTRY] + ["done"]
 # What an imported word starts at: it skips being taught, not being tested.
 IMPORTED_START = "assemble"
+
+
+def step_case_sql(col: str = "step") -> str:
+    """`CASE step WHEN 'meet' THEN 0 ... ELSE N END`, generated from the registry,
+    so _onramp_pending's interleave ordering can never drift from STEPS_REGISTRY."""
+    whens = " ".join(f"WHEN '{s.name}' THEN {s.order}" for s in STEPS_REGISTRY)
+    return f"CASE {col} {whens} ELSE {len(STEPS_REGISTRY)} END"
 
 
 def next_step(current: str | None, imported: bool) -> str:
