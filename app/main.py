@@ -11,6 +11,7 @@ import functools
 import json
 import os
 import random
+import sqlite3
 import re
 import threading
 from pathlib import Path
@@ -619,6 +620,33 @@ def _paradigm_pending(p, c):
     }
 
 
+def _study_extras(c, item_key):
+    """Example sentences + confusable-contrast note for the rich study screen.
+
+    Best-effort: a content.db without the example/contrast tables (a minimal test
+    fixture, or a deck built before this pipeline) yields empty, and the study
+    screen degrades to the bare gloss it showed before. Examples come easiest-first
+    (lowest max_rank) so the first ones he reads use only words he's met.
+    """
+    out = {"examples": [], "confusable": None}
+    try:
+        out["examples"] = [
+            {"it": r["it"], "en": r["en"], "ts": r["target_start"], "te": r["target_end"]}
+            for r in c.execute(
+                "SELECT it, en, target_start, target_end FROM example "
+                "WHERE item_key=? ORDER BY max_rank, id LIMIT 3", (item_key,)).fetchall()]
+    except sqlite3.OperationalError:
+        pass
+    try:
+        row = c.execute("SELECT note FROM contrast WHERE item_key=? LIMIT 1",
+                        (item_key,)).fetchone()
+        if row and row["note"]:
+            out["confusable"] = row["note"]
+    except sqlite3.OperationalError:
+        pass
+    return out
+
+
 def _onramp_payload(step, w, p, c):
     base = {
         "card_type": f"onramp_{step}",
@@ -635,7 +663,12 @@ def _onramp_payload(step, w, p, c):
         "step_of": len(onramp.STEPS) - 1,
         "imported": _is_imported(p, w["item_key"]),
     }
-    if step == "recognize":
+    if step == "meet":
+        # The encoding screen -- the "spend real time with the word" fix. Show it
+        # in real sentences and, for a blur-word, how it differs from its
+        # look-alikes. Absent for a bare deck -> the old gloss-only meet.
+        base.update(_study_extras(c, w["item_key"]))
+    elif step == "recognize":
         opts = onramp.distractors(c, w["item_key"], w["gloss"]) + [w["gloss"]]
         random.shuffle(opts)
         base["options"] = opts

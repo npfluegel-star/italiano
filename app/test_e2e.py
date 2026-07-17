@@ -106,6 +106,43 @@ def test_health(env):
     assert r.json()["words"] == 4
 
 
+class TestStudyScreen:
+    """The enriched MEET/study screen: the word shown in real example sentences
+    (target span marked) + a confusable-contrast note. Degrades to the old
+    gloss-only meet when the content.db has no example/contrast tables."""
+
+    def test_meet_has_no_extras_on_a_bare_deck(self, env):
+        client, _, _ = env
+        r = client.get("/api/next").json()
+        assert r["step"] == "meet"
+        assert r.get("examples") == [] and r.get("confusable") is None
+
+    def test_meet_shows_examples_and_contrast_when_present(self, env):
+        client, tmp, main = env
+        cdb = sqlite3.connect(tmp / "content.db")
+        # `example` is in schema_content.sql; `contrast` self-creates in the
+        # pipeline, so create it here.
+        cdb.executescript("""
+            CREATE TABLE IF NOT EXISTS contrast (id INTEGER PRIMARY KEY,
+                cluster_key TEXT, item_key TEXT, note TEXT, members_json TEXT);
+        """)
+        cdb.execute("INSERT INTO example (item_key, it, en, source, target_start, "
+                    "target_end, max_rank) VALUES ('word:casa:noun','La casa è "
+                    "grande.','The house is big.','kaikki',3,7,1)")
+        cdb.execute("INSERT INTO contrast (cluster_key, item_key, note, members_json) "
+                    "VALUES ('casa|cosa','word:casa:noun','**casa** — house (una casa)"
+                    "\n**cosa** — thing (una cosa)','[\"casa\",\"cosa\"]')")
+        cdb.commit(); cdb.close()
+        r = client.get("/api/next").json()
+        assert r["step"] == "meet" and r["lemma"] == "casa"
+        assert len(r["examples"]) == 1
+        assert r["examples"][0]["it"] == "La casa è grande."
+        assert r["examples"][0]["ts"] == 3 and r["examples"][0]["te"] == 7, \
+            "target span must reach the JS so it can bold the word"
+        assert r["confusable"] and "cosa" in r["confusable"], \
+            "the blur-word contrast must reach the study screen"
+
+
 class TestStepRegistry:
     """The step ORDER lives in one place now (onramp.STEPS_REGISTRY); the SQL
     CASE that interleaves the block derives from it instead of hardcoding it.
